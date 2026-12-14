@@ -5,7 +5,7 @@ Chrome Manifest V3 extension that reads the thread you are replying to, turns on
 line of intent into a draft, and inserts it only when you click **Insert**. No
 Gmail API, no OAuth, no auto-send.
 
-**Current release: v3 3.0.0** (in [`v3/`](v3/)) — adds Local GPU drafting. v2 1.0.0 remains in [`v2/`](v2/), and v1 stays frozen at the repository root.
+**Current release: v3 3.0.1** (in [`v3/`](v3/)) — Local GPU drafting with security hardening. v2 1.0.0 remains in [`v2/`](v2/), and v1 stays frozen at the repository root.
 
 ## What it does
 
@@ -68,6 +68,7 @@ release.
   click **Generate** (or a refinement chip).
 - Local GPU and Local CPU keep the mail on the machine.
 - No analytics, no remote code, no auto-send.
+- Security and data-flow details: [`SECURITY.md`](SECURITY.md).
 
 ## Repository layout
 
@@ -85,6 +86,7 @@ Demo/                                early local rewrite prototype
 eval/                                fixtures, scoring, cloud/CPU/GPU lab results
 V2_PLAN.md                           v2 design, review and release notes
 V3_PLAN.md                           v3 design, bake-off and GitHub landscape
+SECURITY.md                          security, privacy and data-flow model
 V1_README.md                         original v1 README
 ```
 

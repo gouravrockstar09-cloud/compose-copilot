@@ -300,7 +300,7 @@
         reject(new Error("The Roundcube editor bridge did not respond. Refresh the webmail tab."));
       }, 5000);
       const onMessage = (event) => {
-        if (event.source !== window) return;
+        if (event.source !== window || event.origin !== location.origin) return;
         const data = event.data;
         if (!data || data.__cc2rc !== true || data.dir !== "res" || data.id !== id) return;
         clearTimeout(timer);

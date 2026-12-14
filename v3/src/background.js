@@ -67,12 +67,28 @@ function normalizeProfile(def, raw) {
   return out;
 }
 
-function validateProfile(providerId, profile) {
-  const def = PROVIDER_DEFS[providerId];
-  if (!def) throw new ProviderError("Unknown provider.", { code: "config" });
+function validateBaseUrl(def, profile) {
   if (!profile.baseUrl) {
     throw new ProviderError("Base URL is missing.", { code: "config" });
   }
+  if (def.kind === "ollama" && !localUrl(profile.baseUrl)) {
+    throw new ProviderError(
+      "Local GPU and Local CPU must use localhost or 127.0.0.1. Use Custom endpoint for a remote server.",
+      { code: "config" }
+    );
+  }
+  if (def.cloud && !/^https:\/\//i.test(profile.baseUrl) && !localUrl(profile.baseUrl)) {
+    throw new ProviderError(
+      "Cloud endpoints must use HTTPS. Use a localhost URL only for a local server.",
+      { code: "config" }
+    );
+  }
+}
+
+function validateProfile(providerId, profile) {
+  const def = PROVIDER_DEFS[providerId];
+  if (!def) throw new ProviderError("Unknown provider.", { code: "config" });
+  validateBaseUrl(def, profile);
   if (!profile.model) {
     throw new ProviderError("No model selected.", { code: "config" });
   }
@@ -80,12 +96,6 @@ function validateProfile(providerId, profile) {
     throw new ProviderError(`${def.label} needs an API key. Open Setup to add it.`, {
       code: "config",
     });
-  }
-  if (def.cloud && !/^https:\/\//i.test(profile.baseUrl) && !localUrl(profile.baseUrl)) {
-    throw new ProviderError(
-      "Cloud endpoints must use HTTPS. Use a localhost URL only for a local server.",
-      { code: "config" }
-    );
   }
 }
 
@@ -660,7 +670,12 @@ chrome.action?.onClicked.addListener(() => {
   opened?.catch?.(() => {});
 });
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+function trustedSender(sender) {
+  return !sender?.id || sender.id === chrome.runtime.id;
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!trustedSender(sender)) return false;
   if (msg?.type === "status") {
     (async () => {
       const settings = await loadSettings();
@@ -673,7 +688,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     (async () => {
       const def = PROVIDER_DEFS.ollamaGpu;
       const profile = normalizeProfile(def, msg.profile || {});
-      if (!profile.baseUrl) throw new Error("Base URL is missing.");
+      validateBaseUrl(def, profile);
       if (!profile.model) throw new Error("Choose a model first.");
       const info = await gpuModelInfo(profile.baseUrl, profile.model, { fresh: true });
       sendResponse({ ok: true, info });
@@ -688,7 +703,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const def = PROVIDER_DEFS[msg.provider];
       if (!def) throw new Error("Unknown provider.");
       const profile = normalizeProfile(def, msg.profile);
-      if (!profile.baseUrl) throw new Error("Base URL is missing.");
+      validateBaseUrl(def, profile);
       if (msg.type === "test") validateProfile(msg.provider, profile);
 
       const gpuTest = def.kind === "ollama" && msg.provider === "ollamaGpu" && msg.type === "test";
@@ -772,6 +787,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 
 chrome.runtime.onConnect.addListener((port) => {
+  if (!trustedSender(port?.sender)) return;
   let closed = false;
   let clientClosed = false;
   let handled = false;

@@ -95,7 +95,7 @@
   }
 
   window.addEventListener("message", (event) => {
-    if (event.source !== window) return;
+    if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data[BRIDGE] !== true || data.dir !== "req") return;
     const { id, method, args } = data;

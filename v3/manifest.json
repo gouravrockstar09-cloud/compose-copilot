@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Compose Copilot v3",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Cloud, Local GPU and offline Local CPU reply drafting for Gmail and Roundcube webmail. OpenCode, OpenRouter, custom endpoints and Ollama.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0AHpqEsQBAntr8uSfZZYI6dTTAHyFHI2LIcmDnu/iGNAZHDg2BmzNTt+LLu7vI97p0Y9yW8wsEyVrwTerw3IhY3o3kSfn+3l9zBXy/I7mTMmBQebI11yNOjXiqJWpr2EOebqCM4W3a2Mi6vYJktGwmXBTQvrRccj1IJEsn3mSQrt5WsaRPc+uB+NeTYjMNNRaBpyaqYHcH0ePNXEUTw6JLt8PuaJ72csXjnCxIKPT0a1ShIzWZdnJn78TfHuC+dtkpJfxJbxmIVgKarlksh3ShVPfzDsC1FkpQEb0MtMxfX2o/bXNtjVS5SkJis0dpkU9Hkad3f5TLlQ1M2GFLhp2QIDAQAB",
   "icons": {
@@ -44,7 +44,7 @@
     },
     {
       "matches": [
-        "https://*.ac.in/*"
+        "https://*.ac.in/*_task=mail*"
       ],
       "js": ["src/roundcube-main.js"],
       "run_at": "document_idle",
@@ -53,7 +53,7 @@
     },
     {
       "matches": [
-        "https://*.ac.in/*"
+        "https://*.ac.in/*_task=mail*"
       ],
       "js": ["src/roundcube.js"],
       "run_at": "document_idle",

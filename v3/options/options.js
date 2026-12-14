@@ -488,12 +488,14 @@ async function refreshModelInfo(id) {
     const values = info.thinking?.values?.length
       ? ["auto", ...info.thinking.values]
       : ["auto"];
-    thinkSelect.innerHTML = values
-      .map(
-        (value) =>
-          `<option value="${value}">${value === "auto" ? "Auto" : value[0].toUpperCase() + value.slice(1)}</option>`
-      )
-      .join("");
+    thinkSelect.textContent = "";
+    for (const value of values) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent =
+        value === "auto" ? "Auto" : value[0].toUpperCase() + value.slice(1);
+      thinkSelect.appendChild(option);
+    }
     let current = profile.think || "auto";
     if (!values.includes(current)) {
       current = "auto";

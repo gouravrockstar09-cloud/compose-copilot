@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { friendlyError } from "../src/providers/errors.js";
 
 const settings = {
   version: 2,
@@ -378,5 +379,52 @@ const tags = await sendRuntime({
 assert.equal(tags.ok, true);
 const gptTag = tags.models.find((m) => m.id === "gpt-oss:20b");
 assert.equal(gptTag.parameterSize, "20.9B");
+
+// Security hardening: local providers must stay local.
+const remoteLocal = await sendRuntime({
+  type: "test",
+  provider: "ollamaGpu",
+  profile: {
+    baseUrl: "https://example.com/v1",
+    model: "gpt-4o-mini",
+    context: 32768,
+    think: "off",
+  },
+});
+assert.equal(remoteLocal.ok, false);
+assert.match(remoteLocal.error, /localhost|127\.0\.0\.1/);
+
+const remoteCpu = await sendRuntime({
+  type: "listModels",
+  provider: "ollama",
+  profile: { baseUrl: "https://example.com", model: "gemma3:4b" },
+});
+assert.equal(remoteCpu.ok, false);
+assert.match(remoteCpu.error, /localhost|127\.0\.0\.1/);
+const remoteCpuTest = await sendRuntime({
+  type: "test",
+  provider: "ollama",
+  profile: { baseUrl: "https://example.com", model: "gemma3:4b" },
+});
+assert.equal(remoteCpuTest.ok, false);
+assert.match(remoteCpuTest.error, /localhost|127\.0\.0\.1/);
+
+// Security hardening: foreign senders are ignored.
+let foreignCalled = false;
+const foreignRet = runtimeMessageHandlers[0](
+  { type: "status" },
+  { id: "some-other-extension" },
+  () => {
+    foreignCalled = true;
+  }
+);
+assert.equal(foreignRet, false);
+assert.equal(foreignCalled, false);
+
+// Security hardening: provider errors redact key-like strings.
+const fakeKey = "oc_sk_" + "a".repeat(24);
+const redacted = friendlyError({ status: 400, body: `bad key ${fakeKey}` }, "OpenCode Go");
+assert.equal(redacted.includes(fakeKey), false);
+assert.match(redacted, /redacted/);
 
 console.log("v3 background smoke ok");

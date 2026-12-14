@@ -1,6 +1,6 @@
 # Compose Copilot v3 — setup
 
-Release **3.0.0**. For the short laptop path, use
+Release **3.0.1**. For the short laptop path, use
 [`START-HERE.md`](START-HERE.md); this file has the full details.
 
 v3 is a drop-in upgrade for v2: it uses the same pinned extension ID and the same
@@ -82,7 +82,7 @@ with at least ~8k context; the extension caps cloud context at 8k tokens.
 
 1. In the `v3` extension folder, double-click `setup-gpu.cmd`.
 2. The script detects your NVIDIA GPU and VRAM, then:
-   - sets `OLLAMA_ORIGINS=chrome-extension://*`,
+   - sets `OLLAMA_ORIGINS=chrome-extension://lecbibepcmemppkkndglbcbifnfmlglj`,
    - sets `OLLAMA_KV_CACHE_TYPE=q8_0`, `OLLAMA_FLASH_ATTENTION=1`,
      `OLLAMA_NUM_PARALLEL=1` and `OLLAMA_MAX_LOADED_MODELS=1`,
    - restarts Ollama,
@@ -118,7 +118,7 @@ model spills to CPU.
 1. In the `v3` extension folder, double-click `setup-local.cmd`.
 2. The script asks for confirmation, then:
    - installs Ollama from the official installer if needed,
-   - sets `OLLAMA_ORIGINS=chrome-extension://*`,
+   - sets `OLLAMA_ORIGINS=chrome-extension://lecbibepcmemppkkndglbcbifnfmlglj`,
    - restarts Ollama,
    - downloads `gemma3:4b` (about 3.3 GB) if missing,
    - tests the model with `num_ctx 4096`, `num_predict 4`, `num_gpu 0`.
@@ -137,7 +137,7 @@ Manual setup, if you prefer:
 
 ```powershell
 # install Ollama from https://ollama.com/download if needed
-setx OLLAMA_ORIGINS "chrome-extension://*"
+setx OLLAMA_ORIGINS "chrome-extension://lecbibepcmemppkkndglbcbifnfmlglj"
 # quit Ollama from the tray and reopen it
 ollama pull gemma3:4b
 ```
@@ -208,7 +208,7 @@ The draft is never sent automatically.
 | Gemma draft is empty | Set Thinking to **Off**; reasoning can consume the output cap. |
 | Setup script blocked by Windows | Choose **More info → Run anyway**; the scripts download only from `ollama.com` and your Ollama host. |
 | Ollama “Can't reach” | Start Ollama and check `http://127.0.0.1:11434`. |
-| Ollama refuses the extension | Set `OLLAMA_ORIGINS=chrome-extension://*` and restart Ollama. |
+| Ollama refuses the extension | Set `OLLAMA_ORIGINS=chrome-extension://lecbibepcmemppkkndglbcbifnfmlglj` and restart Ollama. |
 | CPU draft is slow | It is the last-resort fallback. Use cloud or Local GPU for important or long threads. |
 | Gmail shows two sparkles | v1 and v3 are both loaded; disable one in `chrome://extensions`. |
 
@@ -243,7 +243,7 @@ powershell -ExecutionPolicy Bypass -File v3/scripts/package.ps1
 
 The script runs the smoke tests and writes a clean release folder plus:
 
-- `v3/dist/compose-copilot-v3-3.0.0.zip`
+- `v3/dist/compose-copilot-v3-3.0.1.zip`
 - `v3/dist/compose-copilot-v3.zip` (stable name)
 - `v3/dist/SHA256SUMS.txt`
 

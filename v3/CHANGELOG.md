@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.0.1 — 2026-12-15
+
+Security and privacy hardening.
+
+- Local GPU and Local CPU base URLs are restricted to localhost / 127.0.0.1 /
+  ::1; non-local URLs are rejected in the background.
+- Roundcube MAIN-world bridge and isolated listener accept same-window,
+  same-origin messages only.
+- Background rejects runtime messages and ports from other extension IDs.
+- Options builds thinking `<option>` elements with DOM APIs instead of
+  `innerHTML` when reading `/api/show` metadata.
+- Provider error output redacts common key/token patterns before display.
+- Roundcube content scripts match only `https://*.ac.in/*_task=mail*` pages
+  instead of every `.ac.in` page.
+- `setup-gpu.ps1` and `setup-local.ps1` set `OLLAMA_ORIGINS` to the pinned
+  extension origin instead of `chrome-extension://*` for new installs, and use a
+  unique temporary path for the Ollama installer.
+- Added `SECURITY.md` with the storage, data-flow, key-handling and limitation
+  model.
+
 ## 3.0.0 — 2026-12-15
 
 Local GPU support.

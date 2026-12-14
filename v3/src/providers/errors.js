@@ -27,6 +27,15 @@ export function isNetworkError(err) {
   );
 }
 
+function redactSecrets(text) {
+  return String(text || "")
+    .replace(/oc_sk_[A-Za-z0-9_-]{8,}/g, "[redacted]")
+    .replace(/sk-or-v1-[A-Za-z0-9_-]{8,}/g, "[redacted]")
+    .replace(/\bsk-[A-Za-z0-9_-]{16,}/g, "[redacted]")
+    .replace(/(gho_|ghp_|ghu_|ghs_|ghr_|github_pat_)[A-Za-z0-9_]{8,}/g, "[redacted]")
+    .replace(/Bearer\s+[A-Za-z0-9._-]{12,}/gi, "Bearer [redacted]");
+}
+
 export function friendlyError(err, providerLabel) {
   const label = providerLabel || "the provider";
   const isOllama = label === "Ollama" || label === "Local GPU" || label === "Local CPU";
@@ -37,7 +46,7 @@ export function friendlyError(err, providerLabel) {
     }
     return `Can't reach ${label}. Check your connection, or switch to Local GPU or Local CPU.`;
   }
-  if (err?.code === "config") return err.message;
+  if (err?.code === "config") return redactSecrets(err.message);
   if (isOllama) {
     if (err?.status === 403) {
       return "Ollama blocked the extension. Run setup-local.cmd or setup-gpu.cmd, or set OLLAMA_ORIGINS=chrome-extension://* and restart Ollama.";
@@ -71,7 +80,7 @@ export function friendlyError(err, providerLabel) {
     return `${label} had a server error (${err.status}). Try again.`;
   }
   if (err?.status) {
-    return `${label} returned HTTP ${err.status}${err.body ? `: ${String(err.body).slice(0, 160)}` : ""}`;
+    return `${label} returned HTTP ${err.status}${err.body ? `: ${redactSecrets(String(err.body).slice(0, 160))}` : ""}`;
   }
-  return err?.message || `${label} request failed.`;
+  return redactSecrets(err?.message || `${label} request failed.`);
 }

@@ -13,7 +13,7 @@ param(
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $OllamaBase = "http://127.0.0.1:11434"
-$ExtensionOrigins = "chrome-extension://*"
+$ExtensionOrigin = "chrome-extension://lecbibepcmemppkkndglbcbifnfmlglj"
 $LogDir = Join-Path $env:LOCALAPPDATA "ComposeCopilot"
 $LogPath = Join-Path $LogDir "gpu-setup.log"
 $TranscriptStarted = $false
@@ -121,13 +121,14 @@ function Set-UserEnv([string]$Name, [string]$Value) {
 
 function Set-OriginEnv {
   $current = [Environment]::GetEnvironmentVariable("OLLAMA_ORIGINS", "User")
-  if ([string]::IsNullOrWhiteSpace($current)) {
-    $next = $ExtensionOrigins
-  } elseif ($current -match [regex]::Escape($ExtensionOrigins)) {
-    $next = $current
-  } else {
-    $next = "$current,$ExtensionOrigins"
+  $origins = @()
+  if (-not [string]::IsNullOrWhiteSpace($current)) {
+    $origins = @($current -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
   }
+  if ($origins -notcontains $ExtensionOrigin) {
+    $origins += $ExtensionOrigin
+  }
+  $next = $origins -join ","
   Set-UserEnv "OLLAMA_ORIGINS" $next
   Write-Ok "OLLAMA_ORIGINS=$next"
 }
@@ -246,7 +247,7 @@ try {
     Write-Step "Installing Ollama"
     Write-Host "    Using the official installer from ollama.com." -ForegroundColor DarkGray
     Set-OriginEnv
-    $installer = Join-Path $env:TEMP "ollama-install.ps1"
+    $installer = Join-Path $env:TEMP ("ollama-install-" + [guid]::NewGuid().ToString("N") + ".ps1")
     Invoke-WebRequest -Uri "https://ollama.com/install.ps1" -OutFile $installer -UseBasicParsing
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer
     if ($LASTEXITCODE -ne 0) { throw "The Ollama installer failed with exit code $LASTEXITCODE." }
@@ -285,7 +286,7 @@ try {
   Write-Ok "Ollama API is up."
 
   try {
-    $headers = @{ Origin = "chrome-extension://compose-copilot-test" }
+    $headers = @{ Origin = $ExtensionOrigin }
     $originCheck = Invoke-WebRequest -Uri "$OllamaBase/api/tags" -Headers $headers -UseBasicParsing -TimeoutSec 10
     Write-Ok "Extension origin accepted (HTTP $($originCheck.StatusCode))."
   } catch {

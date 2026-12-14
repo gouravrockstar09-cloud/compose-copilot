@@ -1,6 +1,6 @@
 # Compose Copilot v3 — start here
 
-Version 3.0.0 · Windows 11 · Chrome 120 or newer
+Version 3.0.1 · Windows 11 · Chrome 120 or newer
 
 v3 adds a **Local GPU** provider to v2's cloud and Local CPU options. The
 recommended model for a 16 GB NVIDIA GPU is **Gemma 4 12B QAT** (`gemma4:12b-it-qat`)
@@ -35,7 +35,7 @@ prose, and uses under 8 GB of VRAM, leaving room for Chrome.
 4. Setup opens automatically. If it does not, click the Compose Copilot toolbar
    icon, or **Details → Extension options**.
 
-The extension is named **Compose Copilot v3** and should show version **3.0.0**.
+The extension is named **Compose Copilot v3** and should show version **3.0.1**.
 
 ## 2. Connect OpenCode Go (cloud)
 

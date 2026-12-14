@@ -1,6 +1,6 @@
 # Compose Copilot v3
 
-Release **3.0.0**. v3 is a drop-in upgrade for v2: it keeps the same pinned
+Release **3.0.1**. v3 is a drop-in upgrade for v2: it keeps the same pinned
 extension ID and settings storage, so existing keys and preferences survive.
 
 **Laptop install:** start with [`START-HERE.md`](START-HERE.md).
@@ -155,15 +155,17 @@ Fixtures: `v3/test/roundcube-compose.html` (HTML) and
 ## Windows setup
 
 **Local GPU:** double-click `setup-gpu.cmd`. It detects NVIDIA GPU/VRAM, sets
-`OLLAMA_ORIGINS`, `OLLAMA_KV_CACHE_TYPE=q8_0`, `OLLAMA_FLASH_ATTENTION=1`,
+`OLLAMA_ORIGINS` to this extension's pinned origin,
+`OLLAMA_KV_CACHE_TYPE=q8_0`, `OLLAMA_FLASH_ATTENTION=1`,
 `OLLAMA_NUM_PARALLEL=1` and `OLLAMA_MAX_LOADED_MODELS=1`, restarts Ollama, pulls
 the tier model (`gemma4:12b-it-qat` at 65k for 16 GB), and prints tok/s and GPU
 split. Then open Setup → **Local GPU** → **Check Ollama** → pick the model →
 **Test** → **Use this provider** (or keep cloud active for automatic fallback).
 
 **Local CPU:** double-click `setup-local.cmd`. It installs Ollama if needed, sets
-`OLLAMA_ORIGINS`, restarts Ollama, downloads `gemma3:4b` if missing, and runs a
-CPU-only test. Then open Setup → **Local CPU** → **Check Ollama** → **Test**.
+`OLLAMA_ORIGINS` to the extension's pinned origin, restarts Ollama, downloads
+`gemma3:4b` if missing, and runs a CPU-only test. Then open Setup → **Local CPU**
+→ **Check Ollama** → **Test**.
 
 Both scripts log under `%LOCALAPPDATA%\ComposeCopilot\`. They support
 `-NoInstall`, `-NoPull`, `-NoRestart`, `-SkipTest`, and `-Yes`; the GPU script
@@ -196,6 +198,14 @@ node eval/gpu.mjs --model=gemma4:12b-it-qat --ctx=65536 --think=off --label=gemm
 
 Then load `v3/` from `chrome://extensions` with Developer mode.
 
+## Security
+
+See [`../SECURITY.md`](../SECURITY.md) for the storage, data-flow, key-handling
+and reporting model. In short: keys stay in `chrome.storage.local`; content
+scripts never receive them; cloud providers receive mail text only when you
+click Generate; Local GPU and Local CPU keep it on the machine; there is no
+telemetry or auto-send.
+
 ## Packaging
 
 ```powershell
@@ -207,7 +217,7 @@ manifest reference, rejects test/build/secret files, checks JavaScript syntax,
 and writes:
 
 - `v3/dist/compose-copilot-v3/` — clean folder.
-- `v3/dist/compose-copilot-v3-3.0.0.zip` — versioned zip.
+- `v3/dist/compose-copilot-v3-3.0.1.zip` — versioned zip.
 - `v3/dist/compose-copilot-v3.zip` — stable-name copy.
 - `v3/dist/SHA256SUMS.txt` — checksum.
 

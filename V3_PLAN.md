@@ -1,8 +1,8 @@
 # Compose Copilot v3 — Local GPU
 
 Date: 2026-12-15
-Status: **3.0.0 implemented** — Local GPU provider, GPU setup, three-tier
-fallback, bake-off and tests.
+Status: **3.0.1 implemented** — Local GPU provider, GPU setup, three-tier
+fallback, bake-off, tests and security hardening.
 Scope: add local GPU drafting to v2's cloud and Local CPU paths without breaking
 the v2 release.
 
@@ -157,12 +157,24 @@ AIComposePlugin's subject suggestion. No code was copied from these projects.
 
 ## 7. Upgrade and release notes
 
-- Manifest name `Compose Copilot v3`, version `3.0.0`, same pinned key as v2.
+- Manifest name `Compose Copilot v3`, version `3.0.1`, same pinned key as v2.
 - Storage key remains `cc2_settings`; `mergeSettings` adds defaults for
   `profiles.ollamaGpu`, so v2 settings load unchanged.
 - Replace the contents of an installed v2 folder with the v3 release and click
   Reload to upgrade without re-entering keys.
 - v2 source and release remain in `v2/`.
+
+### Security hardening (3.0.1)
+
+- Local providers require localhost/127.0.0.1/::1 base URLs.
+- Roundcube bridge/listener validate same-window and same-origin messages.
+- Background validates sender identity for runtime messages and ports.
+- Options builds model-derived thinking options with DOM APIs, not innerHTML.
+- Error rendering redacts common key/token patterns.
+- Roundcube content scripts match compose URLs only (`_task=mail`).
+- Setup scripts pin `OLLAMA_ORIGINS` to the extension origin and use unique
+  temporary installer paths.
+- `SECURITY.md` documents storage, data flows, key handling and limitations.
 
 ## 8. Deferred
 
