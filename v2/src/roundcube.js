@@ -1,0 +1,1271 @@
+(() => {
+  "use strict";
+
+  const CFG = {
+    maxContextTokens: 8000,
+    debug: /(?:[?&#])cc2rc-debug(?:[=&]|$)/.test(location.href),
+  };
+
+  const CHROME_RELOAD = "The extension was reloaded. Refresh this webmail tab.";
+  const REFINE_LABEL = {
+    shorter: "Shorter",
+    detailed: "Detailed",
+    formal: "Formal",
+    warmer: "Warmer",
+  };
+
+  const SPARKLE_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+    <path d="M11 2.6l1.9 5.4 5.4 1.9-5.4 1.9L11 17.2 9.1 11.8 3.7 9.9l5.4-1.9z" fill="currentColor"/>
+    <path d="M18.6 2.2l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="#F6C945"/>
+    <circle cx="18.1" cy="13.8" r="0.7" fill="currentColor"/>
+  </svg>`;
+
+  const BUTTON_CSS = `
+    .fab{width:28px;height:28px;border-radius:50%;border:1px solid #0B6B66;background:#0B6B66;color:#fff;
+      cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;
+      box-shadow:0 2px 9px rgba(0,0,0,.24)}
+    .fab:hover{background:#0E7C75;border-color:#0E7C75}
+    .fab:focus-visible{outline:2px solid #4CC2B9;outline-offset:2px}
+    .fab svg{display:block}
+    @media (prefers-color-scheme:dark){
+      .fab{border-color:#4CC2B9;box-shadow:0 2px 12px rgba(0,0,0,.55)}
+    }`;
+
+  const PANEL_CSS = `
+    :host{all:initial}
+    .p{--bg:#fff;--fg:#1c2226;--mut:#5b666e;--line:#d5dbe0;--chip:#edf0f2;--chiph:#e1e6ea;
+      --acc:#0a6b66;--accfg:#fff;--warn:#b3261e;
+      position:fixed;box-sizing:border-box;width:min(440px,calc(100vw - 16px));padding:10px;
+      font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:var(--bg);
+      border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.2);max-height:min(72vh,640px);overflow:auto}
+    @media (prefers-color-scheme:dark){
+      .p{--bg:#1e2327;--fg:#e6eaed;--mut:#98a3ab;--line:#374048;--chip:#2a3137;--chiph:#343c43;
+        --acc:#4cc2b9;--accfg:#06211f;--warn:#ff8a80;
+        box-shadow:0 8px 30px rgba(0,0,0,.55)}
+    }
+    [hidden]{display:none!important}
+    button{font:inherit;color:inherit;cursor:pointer}
+    .head{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+    .title{font-weight:600;font-size:13px}
+    .badge{margin-left:auto;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+      font-size:11px;color:var(--mut);background:transparent;border:1px solid var(--line);border-radius:999px;padding:1px 7px}
+    .badge:hover{background:var(--chip);color:var(--fg)}
+    .intent{box-sizing:border-box;width:100%;min-height:34px;max-height:96px;resize:none;overflow:hidden;padding:6px 8px;
+      font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:7px}
+    .intent:focus{outline:2px solid var(--acc);outline-offset:1px}
+    .result{margin-top:8px}
+    .out{max-height:220px;overflow:auto;white-space:pre-wrap;padding:8px;border-radius:7px;background:var(--chip);
+      font-size:13px;line-height:1.5}
+    .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+    .chip{padding:3px 9px;border:0;border-radius:6px;background:var(--chip);font-size:12px}
+    .chip:hover{background:var(--chiph)}
+    .chip:disabled{opacity:.45;cursor:default}
+    .grow{flex:1}
+    .warn{margin-top:6px;color:var(--warn);font-size:12px}
+    .bar{display:flex;align-items:center;gap:6px;margin-top:8px}
+    .status{flex:1;min-height:18px;color:var(--mut);font-size:12px}
+    .status.err{color:var(--warn)}
+    .btn{padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:transparent}
+    .btn:hover{background:var(--chip)}
+    .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
+    .btn.primary:hover{filter:brightness(.95)}
+    .btn.ghost{border-color:transparent;color:var(--mut)}
+    .btn:disabled{opacity:.5;cursor:default}
+    :is(button,textarea):focus-visible{outline:2px solid var(--acc);outline-offset:1px}`;
+
+  document.querySelectorAll("[data-cc2rc-host]").forEach((n) => n.remove());
+
+  const buttons = new Map();
+  const lastIntent = new WeakMap();
+  let lastRoot = null;
+
+  const debug = (...args) => {
+    if (CFG.debug) console.debug("[cc2rc]", ...args);
+  };
+
+  let panelHost = null;
+  let panelRoot = null;
+  let panel = null;
+  let intentEl = null;
+  let statusEl = null;
+  let previewEl = null;
+  let resultEl = null;
+  let chipsEl = null;
+  let warnEl = null;
+  let badgeEl = null;
+  let setupBtn = null;
+  let generateBtn = null;
+  let stopBtn = null;
+  let insertBtn = null;
+  let configured = false;
+  let localProfile = false;
+
+  const ui = {
+    open: false,
+    target: null,
+    context: null,
+    sessionId: "",
+    state: "idle",
+    raw: "",
+    draft: "",
+    warnings: [],
+    stats: null,
+    draftPort: null,
+    warmupPort: null,
+    refinePort: null,
+    inserted: null,
+    original: "",
+    dirty: false,
+    startDraft: "",
+    waitTimer: null,
+    previewRaf: 0,
+    inserting: false,
+    suppressInputUntil: 0,
+    watchTarget: null,
+    watchHandler: null,
+  };
+
+  const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi);
+
+  function applyStyles(root, css) {
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      root.adoptedStyleSheets = [sheet];
+    } catch {
+      const style = document.createElement("style");
+      style.textContent = css;
+      root.appendChild(style);
+    }
+  }
+
+  function normalizeText(s) {
+    return String(s || "")
+      .replace(/\u00a0/g, " ")
+      .replace(/\r\n/g, "\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function newSessionId() {
+    try {
+      if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    } catch {
+      /* fall through */
+    }
+    return `cc2rc-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
+
+  function getSubject() {
+    return String(document.querySelector("#compose-subject")?.value || "").trim();
+  }
+
+  function isForward() {
+    return /^\s*fwd?\s*:/i.test(getSubject());
+  }
+
+  function getComposeRoot() {
+    return (
+      document.querySelector("#composebodycontainer") ||
+      document.querySelector(".tox-tinymce") ||
+      document.querySelector("#composebody")?.closest(".formcontainer") ||
+      null
+    );
+  }
+
+  function getEditorDoc() {
+    const frame = document.querySelector("#composebody_ifr");
+    if (frame?.contentDocument?.body) return frame.contentDocument;
+    return document;
+  }
+
+  function getEditorBody() {
+    const doc = getEditorDoc();
+    if (doc === document) return document.body;
+    return doc.querySelector("#tinymce") || doc.body;
+  }
+
+  function getTextarea() {
+    return document.querySelector("#composebody");
+  }
+
+  function isPlainEditor() {
+    const ta = getTextarea();
+    if (!ta) return false;
+    return getComputedStyle(ta).display !== "none";
+  }
+
+  function textOf(node, { keepNested = false } = {}) {
+    if (!node) return "";
+    const clone = node.cloneNode(true);
+    const remove = [
+      "#_rc_sig",
+      "[id$='reply-intro']",
+      "[id^='reply-intro']",
+      ".v1signature",
+      ".gmail_signature",
+      ".moz-cite-prefix",
+      "[class*='signature' i]",
+      "[id*='signature' i]",
+      "script",
+      "style",
+    ];
+    if (!keepNested) {
+      remove.push("blockquote", ".gmail_quote");
+    }
+    clone.querySelectorAll(remove.join(",")).forEach((el) => el.remove());
+    return normalizeText(clone.innerText || clone.textContent || "");
+  }
+
+  function parseIntro(text) {
+    const value = normalizeText(text).replace(/\s+/g, " ");
+    const match = value.match(/^On\s+(.+?),\s*(.+?)\s+wrote:\s*$/i);
+    if (match) return { date: match[1].trim(), from: match[2].trim() };
+    const alt = value.match(/^On\s+(.+?)\s+wrote:\s*$/i);
+    if (alt) return { date: "", from: alt[1].trim() };
+    return { date: "", from: "Earlier message" };
+  }
+
+  function readDraftText() {
+    if (isPlainEditor()) {
+      const ta = getTextarea();
+      let value = String(ta?.value || "");
+      const sig = value.lastIndexOf("-- \n");
+      if (sig >= 0) value = value.slice(0, sig);
+      const on = value.search(/\nOn [^\n]{5,300} wrote:/i);
+      if (on >= 0) value = value.slice(0, on);
+      return normalizeText(value);
+    }
+    const body = getEditorBody();
+    if (!body) return "";
+    return textOf(body);
+  }
+
+  function readContext() {
+    const subject = getSubject();
+    if (isPlainEditor()) {
+      const ta = getTextarea();
+      const full = String(ta?.value || "");
+      const quoteMatch = full.match(/(?:^|\n)(On [^\n]{5,300} wrote:[\s\S]*)$/i);
+      const quote = quoteMatch ? normalizeText(quoteMatch[1]) : "";
+      const messages = quote
+        ? [{ from: "Quoted thread (newest first)", date: "", text: quote }]
+        : [];
+      return {
+        kind: messages.length ? "reply" : "new",
+        subject,
+        messages,
+        draftSoFar: readDraftText(),
+        forward: isForward(),
+        source: quote ? "plain-quote" : "none",
+      };
+    }
+
+    const body = getEditorBody();
+    const outer =
+      body?.querySelector("#replybody1, [id$='replybody1']") ||
+      body?.querySelector("blockquote") ||
+      null;
+    const latest = outer ? textOf(outer) : "";
+    const nested = outer?.querySelector("blockquote") || null;
+    const earlier = nested ? textOf(nested, { keepNested: true }) : "";
+    const intro =
+      body?.querySelector(":scope > #reply-intro")?.innerText ||
+      body?.querySelector("#reply-intro")?.innerText ||
+      "";
+    const parsed = parseIntro(intro);
+    const messages = [];
+    if (earlier) {
+      messages.push({ from: "Earlier thread", date: "", text: earlier });
+    }
+    if (latest) {
+      messages.push({ from: parsed.from, date: parsed.date, text: latest });
+    }
+    return {
+      kind: messages.length ? "reply" : "new",
+      subject,
+      messages,
+      draftSoFar: readDraftText(),
+      forward: isForward(),
+      source: outer ? "quote" : "none",
+    };
+  }
+
+  function callBridge(method, args = {}) {
+    return new Promise((resolve, reject) => {
+      const id = newSessionId();
+      const timer = setTimeout(() => {
+        window.removeEventListener("message", onMessage);
+        reject(new Error("The Roundcube editor bridge did not respond. Refresh the webmail tab."));
+      }, 5000);
+      const onMessage = (event) => {
+        if (event.source !== window) return;
+        const data = event.data;
+        if (!data || data.__cc2rc !== true || data.dir !== "res" || data.id !== id) return;
+        clearTimeout(timer);
+        window.removeEventListener("message", onMessage);
+        if (data.ok) resolve(data.result);
+        else reject(new Error(data.error || "The editor bridge failed."));
+      };
+      window.addEventListener("message", onMessage);
+      window.postMessage(
+        { __cc2rc: true, dir: "req", id, method, args },
+        location.origin
+      );
+    });
+  }
+
+  function setBadge(provider, model, fallback = false) {
+    if (!badgeEl) return;
+    const label = `${provider || "Model"}${model ? ` · ${model}` : ""}`;
+    badgeEl.textContent = label;
+    badgeEl.title = fallback ? `Fallback: ${label}` : `Active: ${label}`;
+  }
+
+  function openOptions() {
+    try {
+      const opened = chrome.runtime.openOptionsPage?.();
+      opened?.catch?.(() => {
+        window.open(chrome.runtime.getURL("options/options.html"), "_blank");
+      });
+    } catch {
+      window.open(chrome.runtime.getURL("options/options.html"), "_blank");
+    }
+  }
+
+  function loadStatus() {
+    try {
+      chrome.runtime.sendMessage({ type: "status" }, (res) => {
+        if (chrome.runtime.lastError || !res || res.error) return;
+        configured = Boolean(res.configured);
+        localProfile = res.cloud === false;
+        setBadge(res.providerLabel, res.configured ? res.model : "setup needed");
+        if (setupBtn) setupBtn.hidden = configured;
+        if (generateBtn) generateBtn.disabled = !configured;
+        if (configured && localProfile && ui.open && ui.state === "idle") {
+          startWarmup();
+        }
+        const current = statusEl?.textContent || "";
+        if (!configured && ui.open && ui.state === "idle") {
+          setStatus("Set up Compose Copilot to start.", true);
+        } else if (
+          configured &&
+          ui.open &&
+          ui.state === "idle" &&
+          current.startsWith("Checking setup")
+        ) {
+          setStatus(
+            ui.context?.messages?.length
+              ? "Thread ready. One line, then Enter."
+              : "No thread — writing from your instruction."
+          );
+        }
+      });
+    } catch {
+      /* background not ready */
+    }
+  }
+
+  function makePort(message, onMessage, terminal = ["done", "error"]) {
+    let port;
+    try {
+      port = chrome.runtime.connect({ name: "compose-copilot" });
+    } catch {
+      onMessage({ t: "error", message: CHROME_RELOAD });
+      return null;
+    }
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      try {
+        port.disconnect();
+      } catch {
+        /* already gone */
+      }
+    };
+    port.onMessage.addListener((m) => {
+      if (closed) return;
+      onMessage(m);
+      if (terminal.includes(m.t)) {
+        closed = true;
+        setTimeout(close, 0);
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      if (closed) return;
+      closed = true;
+      onMessage({ t: "error", message: "The background stopped. Try again." });
+    });
+    try {
+      port.postMessage(message);
+    } catch {
+      onMessage({ t: "error", message: CHROME_RELOAD });
+      return null;
+    }
+    port.__close = close;
+    return port;
+  }
+
+  function closePort(port) {
+    if (port?.__close) port.__close();
+  }
+
+  function closeAllPorts() {
+    closePort(ui.draftPort);
+    closePort(ui.warmupPort);
+    closePort(ui.refinePort);
+    ui.draftPort = null;
+    ui.warmupPort = null;
+    ui.refinePort = null;
+  }
+
+  function mountPanel() {
+    panelHost = document.createElement("div");
+    panelHost.dataset.cc2rcHost = "panel";
+    panelHost.style.cssText =
+      "all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;";
+    panelRoot = panelHost.attachShadow({ mode: "closed" });
+    panelRoot.innerHTML = `
+      <section class="p" hidden role="dialog" aria-label="Draft with Compose Copilot">
+        <div class="head">
+          <span class="title">Draft with Compose Copilot</span>
+          <button class="badge" data-do="settings" type="button" title="Open setup">loading…</button>
+        </div>
+        <textarea class="intent" rows="1" spellcheck="false"
+          placeholder="e.g. Yes to Thursday, deck by Wed EOD, ask who owns pricing"></textarea>
+        <div class="result" hidden>
+          <div class="out" aria-live="polite"></div>
+          <div class="chips" hidden>
+            <button class="chip" data-do="shorter" type="button">Shorter</button>
+            <button class="chip" data-do="detailed" type="button">Detailed</button>
+            <button class="chip" data-do="formal" type="button">Formal</button>
+            <button class="chip" data-do="warmer" type="button">Warmer</button>
+            <span class="grow"></span>
+            <button class="chip" data-do="regen" type="button">Regenerate</button>
+            <button class="chip" data-do="undo" type="button">Undo</button>
+            <button class="chip" data-do="copy" type="button">Copy</button>
+          </div>
+          <div class="warn" hidden></div>
+        </div>
+        <div class="bar">
+          <span class="status"></span>
+          <button class="btn" data-role="setup" data-do="settings" type="button" hidden>Setup</button>
+          <button class="btn" data-do="insert" type="button" hidden>Insert</button>
+          <button class="btn" data-do="stop" type="button" hidden>Stop</button>
+          <button class="btn primary" data-do="generate" type="button">Generate</button>
+          <button class="btn ghost" data-do="close" type="button">Close</button>
+        </div>
+      </section>`;
+    applyStyles(panelRoot, PANEL_CSS);
+    document.documentElement.appendChild(panelHost);
+
+    panel = panelRoot.querySelector(".p");
+    intentEl = panelRoot.querySelector(".intent");
+    statusEl = panelRoot.querySelector(".status");
+    previewEl = panelRoot.querySelector(".out");
+    resultEl = panelRoot.querySelector(".result");
+    chipsEl = panelRoot.querySelector(".chips");
+    warnEl = panelRoot.querySelector(".warn");
+    badgeEl = panelRoot.querySelector(".badge");
+    setupBtn = panelRoot.querySelector('[data-role="setup"]');
+    generateBtn = panelRoot.querySelector('[data-do="generate"]');
+    stopBtn = panelRoot.querySelector('[data-do="stop"]');
+    insertBtn = panelRoot.querySelector('[data-do="insert"]');
+
+    panelRoot.addEventListener(
+      "keydown",
+      (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closePanel();
+          return;
+        }
+        if (
+          e.target === intentEl &&
+          e.key === "Enter" &&
+          !e.shiftKey &&
+          !e.isComposing &&
+          !e.ctrlKey &&
+          !e.metaKey
+        ) {
+          e.preventDefault();
+          if (ui.state === "idle" || ui.state === "error") generate();
+        }
+      },
+      true
+    );
+    panelRoot.addEventListener("keyup", (e) => e.stopPropagation(), true);
+    panelRoot.addEventListener("keypress", (e) => e.stopPropagation(), true);
+    panelRoot.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      handleAction(b.dataset.do);
+    });
+    intentEl.addEventListener("input", () => {
+      intentEl.style.height = "auto";
+      intentEl.style.height = `${Math.min(96, intentEl.scrollHeight)}px`;
+    });
+    document.addEventListener(
+      "mousedown",
+      (e) => {
+        if (!ui.open) return;
+        if (e.composedPath().includes(panelHost)) return;
+        if (ui.state === "generating" || ui.state === "refining") return;
+        closePanel();
+      },
+      true
+    );
+  }
+
+  function handleAction(action) {
+    switch (action) {
+      case "generate":
+        generate();
+        break;
+      case "stop":
+        stopRequest();
+        break;
+      case "close":
+        closePanel();
+        break;
+      case "insert":
+        if (ui.draft || ui.raw) insertDraft(ui.draft || ui.raw, false);
+        break;
+      case "shorter":
+      case "detailed":
+      case "formal":
+      case "warmer":
+        refine(action);
+        break;
+      case "regen":
+        regenerate();
+        break;
+      case "undo":
+        undoInsert();
+        break;
+      case "copy":
+        copyDraft();
+        break;
+      case "settings":
+        openOptions();
+        break;
+      default:
+        break;
+    }
+  }
+
+  function setStatus(text, isError = false) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.classList.toggle("err", isError);
+    placePanel();
+  }
+
+  function showPreview(text) {
+    if (!previewEl) return;
+    previewEl.textContent = text;
+    resultEl.hidden = false;
+    const nearBottom =
+      previewEl.scrollTop + previewEl.clientHeight >= previewEl.scrollHeight - 24;
+    if (nearBottom) previewEl.scrollTop = previewEl.scrollHeight;
+    chipsEl.hidden = false;
+    updateChips();
+    placePanel();
+  }
+
+  function schedulePreview(text) {
+    ui.raw = text;
+    if (ui.previewRaf) return;
+    ui.previewRaf = requestAnimationFrame(() => {
+      ui.previewRaf = 0;
+      showPreview(ui.raw);
+    });
+  }
+
+  function updateChips() {
+    if (!chipsEl) return;
+    const draftReady =
+      Boolean(ui.draft) &&
+      !ui.inserted &&
+      (ui.state === "done" || ui.state === "idle" || ui.state === "error");
+    const canEdit = Boolean(
+      (ui.inserted || draftReady) && !ui.dirty && ui.state === "done"
+    );
+    const canUndo = Boolean(ui.inserted && !ui.dirty && ui.state === "done");
+    chipsEl.querySelector('[data-do="shorter"]').disabled = !canEdit;
+    chipsEl.querySelector('[data-do="detailed"]').disabled = !canEdit;
+    chipsEl.querySelector('[data-do="formal"]').disabled = !canEdit;
+    chipsEl.querySelector('[data-do="warmer"]').disabled = !canEdit;
+    chipsEl.querySelector('[data-do="regen"]').disabled = !canEdit;
+    chipsEl.querySelector('[data-do="undo"]').disabled = !canUndo;
+    chipsEl.querySelector('[data-do="copy"]').disabled = !(ui.raw || ui.draft);
+    chipsEl.hidden = !(ui.raw || ui.draft || ui.inserted);
+    if (insertBtn) {
+      insertBtn.hidden = !draftReady;
+      insertBtn.classList.toggle("primary", draftReady);
+    }
+    if (generateBtn) {
+      generateBtn.hidden =
+        Boolean(ui.inserted) ||
+        ui.state === "generating" ||
+        ui.state === "refining" ||
+        draftReady;
+      generateBtn.classList.toggle("primary", !draftReady);
+    }
+  }
+
+  function setWarn(warnings) {
+    ui.warnings = warnings || [];
+    if (!warnEl) return;
+    if (ui.warnings.length) {
+      warnEl.textContent = ui.warnings.join(" ");
+      warnEl.hidden = false;
+    } else {
+      warnEl.textContent = "";
+      warnEl.hidden = true;
+    }
+  }
+
+  function setBusy(busy) {
+    generateBtn.hidden = busy;
+    stopBtn.hidden = !busy;
+  }
+
+  function watchEditor() {
+    const target = isPlainEditor() ? getTextarea() : getEditorBody();
+    if (!target) return;
+    if (ui.watchTarget === target) return;
+    if (ui.watchTarget && ui.watchHandler) {
+      ui.watchTarget.removeEventListener("input", ui.watchHandler, true);
+    }
+    const handler = () => {
+      if (!ui.open || ui.inserting || Date.now() < ui.suppressInputUntil) return;
+      if (ui.state === "done" && ui.inserted) {
+        ui.dirty = true;
+        updateChips();
+        if (statusEl.textContent.startsWith("Inserted")) {
+          setStatus("Edited — Copy is available; Undo is disabled.");
+        }
+      }
+    };
+    target.addEventListener("input", handler, true);
+    ui.watchTarget = target;
+    ui.watchHandler = handler;
+  }
+
+  function clearWatcher() {
+    if (ui.watchTarget && ui.watchHandler) {
+      ui.watchTarget.removeEventListener("input", ui.watchHandler, true);
+    }
+    ui.watchTarget = null;
+    ui.watchHandler = null;
+  }
+
+  function openPanel(root) {
+    if (!root?.isConnected) return;
+    if (isForward()) return;
+    if (ui.open && ui.target === root) {
+      intentEl.focus();
+      placePanel();
+      return;
+    }
+    if (ui.open) closePanel();
+
+    ui.open = true;
+    ui.target = root;
+    ui.sessionId = newSessionId();
+    ui.state = "idle";
+    ui.raw = "";
+    ui.draft = "";
+    ui.warnings = [];
+    ui.stats = null;
+    ui.inserted = null;
+    ui.original = "";
+    ui.dirty = false;
+    ui.startDraft = "";
+    try {
+      ui.context = readContext();
+    } catch {
+      ui.context = { kind: "new", subject: "", messages: [], draftSoFar: "" };
+      setStatus("Couldn't read the thread; drafting from your instruction.", true);
+    }
+    ui.startDraft = ui.context.draftSoFar;
+
+    panel.hidden = false;
+    resultEl.hidden = true;
+    chipsEl.hidden = true;
+    warnEl.hidden = true;
+    warnEl.textContent = "";
+    previewEl.textContent = "";
+    insertBtn.hidden = true;
+    setBusy(false);
+    intentEl.value = lastIntent.get(root) || "";
+    intentEl.style.height = "auto";
+    intentEl.style.height = `${Math.min(96, intentEl.scrollHeight)}px`;
+    setStatus("Checking setup…");
+    watchEditor();
+    placePanel();
+    intentEl.focus();
+    loadStatus();
+    startWarmup();
+    debug("open", {
+      kind: ui.context.kind,
+      messages: ui.context.messages.length,
+      draftChars: ui.context.draftSoFar.length,
+    });
+  }
+
+  function closePanel() {
+    if (!ui.open) return;
+    const root = ui.target;
+    if (root) lastIntent.set(root, intentEl.value.trim());
+    closeAllPorts();
+    clearWatcher();
+    clearTimeout(ui.waitTimer);
+    ui.waitTimer = null;
+    ui.open = false;
+    ui.target = null;
+    ui.context = null;
+    ui.state = "idle";
+    ui.raw = "";
+    ui.draft = "";
+    ui.inserted = null;
+    ui.original = "";
+    ui.dirty = false;
+    panel.hidden = true;
+  }
+
+  function placePanel() {
+    if (!ui.open || !panel || panel.hidden) return;
+    const entry = ui.target ? buttons.get(ui.target) : null;
+    let anchor = entry?.button?.getBoundingClientRect();
+    if (!anchor || (!anchor.width && !anchor.height)) {
+      anchor = ui.target?.getBoundingClientRect();
+    }
+    const compose = ui.target?.getBoundingClientRect();
+    if (!anchor && !compose) return;
+    const w = panel.offsetWidth;
+    const h = panel.offsetHeight;
+    const right = compose?.right || anchor.right;
+    let left = clamp(right - w, 8, innerWidth - w - 8);
+    let top;
+    if (compose && compose.top - h - 8 >= 8) {
+      top = compose.top - h - 8;
+    } else if (compose && compose.bottom + h + 8 <= innerHeight - 8) {
+      top = compose.bottom + 8;
+    } else {
+      top = (anchor?.top ?? compose?.top ?? 0) - h - 8;
+      if (top < 8) top = (anchor?.bottom ?? compose?.bottom ?? 0) + 8;
+      if (top + h > innerHeight - 8) top = Math.max(8, innerHeight - h - 8);
+    }
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+  }
+
+  function makeButton(root) {
+    const host = document.createElement("div");
+    host.dataset.cc2rcHost = "button";
+    host.style.cssText =
+      "all:initial;position:fixed;left:0;top:0;width:28px;height:28px;z-index:2147483646;";
+    const shadow = host.attachShadow({ mode: "closed" });
+    shadow.innerHTML = `<button class="fab" type="button" aria-label="Draft with Compose Copilot" title="Draft with Compose Copilot">${SPARKLE_SVG}</button>`;
+    applyStyles(shadow, BUTTON_CSS);
+    const button = shadow.querySelector("button");
+    button.addEventListener("mousedown", (e) => e.stopPropagation());
+    button.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPanel(root);
+    });
+    document.documentElement.appendChild(host);
+    const entry = { host, shadow, button };
+    buttons.set(root, entry);
+    positionButton(root, entry);
+    return entry;
+  }
+
+  function removeButton(root) {
+    const entry = buttons.get(root);
+    if (!entry) return;
+    entry.host.remove();
+    buttons.delete(root);
+    if (ui.target === root) closePanel();
+  }
+
+  function positionButton(root, entry) {
+    if (!root?.isConnected) {
+      entry.host.hidden = true;
+      return;
+    }
+    const rect = root.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 20) {
+      entry.host.hidden = true;
+      return;
+    }
+    entry.host.hidden = false;
+    entry.host.style.left = `${clamp(rect.right - 38, 8, innerWidth - 36)}px`;
+    entry.host.style.top = `${clamp(rect.bottom - 40, 8, innerHeight - 36)}px`;
+  }
+
+  function payloadForDraft(intent) {
+    return {
+      kind: ui.context.kind,
+      subject: ui.context.subject,
+      messages: ui.context.messages,
+      intent,
+      draftSoFar: readDraftText(),
+      maxContextTokens: CFG.maxContextTokens,
+      sessionId: ui.sessionId,
+    };
+  }
+
+  function startWarmup() {
+    if (!configured || !localProfile) return;
+    if (ui.context?.kind !== "reply" || !ui.context.messages?.length) return;
+    const payload = {
+      kind: ui.context.kind,
+      subject: ui.context.subject,
+      messages: ui.context.messages,
+      draftSoFar: ui.context.draftSoFar,
+      maxContextTokens: CFG.maxContextTokens,
+      sessionId: ui.sessionId,
+    };
+    setStatus("Warming model…");
+    ui.warmupPort = makePort(
+      { type: "warmup", payload },
+      (m) => {
+        if (m.t === "warmupDone") {
+          ui.warmupPort = null;
+          if (ui.open && ui.state === "idle") {
+            setStatus("Thread ready. One line, then Enter.");
+          }
+        } else if (m.t === "error") {
+          ui.warmupPort = null;
+          if (ui.open && ui.state === "idle") setStatus(m.message, true);
+        }
+      },
+      ["warmupDone", "error"]
+    );
+  }
+
+  function generate() {
+    if (!ui.open || !ui.target?.isConnected) return;
+    if (!configured) {
+      setStatus("Set up Compose Copilot first.", true);
+      openOptions();
+      return;
+    }
+    if (ui.state === "generating" || ui.state === "refining") return;
+    if (ui.state === "done" && ui.inserted) return;
+    const intent = intentEl.value.trim();
+    if (!intent) {
+      intentEl.focus();
+      setStatus("Type what you want to say first.", true);
+      return;
+    }
+
+    ui.state = "generating";
+    ui.raw = "";
+    ui.draft = "";
+    ui.warnings = [];
+    ui.inserted = null;
+    ui.original = "";
+    ui.dirty = false;
+    ui.startDraft = readDraftText();
+    ui.context.draftSoFar = ui.startDraft;
+    lastIntent.set(ui.target, intent);
+
+    resultEl.hidden = false;
+    previewEl.textContent = "";
+    chipsEl.hidden = true;
+    warnEl.hidden = true;
+    insertBtn.hidden = true;
+    setBusy(true);
+    setStatus("Drafting…");
+    placePanel();
+
+    clearTimeout(ui.waitTimer);
+    ui.waitTimer = setTimeout(() => {
+      if (ui.state === "generating" && !ui.raw) setStatus("Waiting for the model…");
+    }, 2000);
+
+    ui.draftPort = makePort(
+      { type: "draft", payload: payloadForDraft(intent) },
+      (m) => {
+        if (m.t === "chunk") {
+          if (ui.state !== "generating") return;
+          clearTimeout(ui.waitTimer);
+          if (statusEl.textContent !== "Drafting…") setStatus("Drafting…");
+          schedulePreview(ui.raw + m.v);
+        } else if (m.t === "firstToken") {
+          clearTimeout(ui.waitTimer);
+          if (ui.state === "generating") setStatus("Drafting…");
+        } else if (m.t === "meta") {
+          setBadge(m.provider, m.model, m.fallback);
+        } else if (m.t === "fallback") {
+          if (ui.state === "generating") {
+            setStatus("Cloud unavailable — using Local CPU…");
+          }
+        } else if (m.t === "phase" && m.phase === "grounding") {
+          if (ui.state === "generating") setStatus("Checking facts…");
+        } else if (m.t === "done") {
+          clearTimeout(ui.waitTimer);
+          handleDone(m);
+        } else if (m.t === "error") {
+          clearTimeout(ui.waitTimer);
+          if (m.setup) {
+            configured = false;
+            if (setupBtn) setupBtn.hidden = false;
+            if (generateBtn) generateBtn.disabled = true;
+          }
+          handleError(m.message);
+        }
+      }
+    );
+  }
+
+  async function handleDone(m) {
+    if (ui.state !== "generating") return;
+    ui.draftPort = null;
+    const finalText = String(m.text || "").trim();
+    if (!finalText) {
+      handleError("The model returned nothing. Try again.");
+      return;
+    }
+    ui.raw = finalText;
+    ui.draft = finalText;
+    ui.stats = m.stats || null;
+    ui.state = "done";
+    if (m.provider) setBadge(m.provider, m.model, Boolean(m.fallback));
+    showPreview(finalText);
+    setWarn(m.warnings);
+    setBusy(false);
+    setStatus("Draft ready — review, then click Insert.");
+    updateChips();
+  }
+
+  function handleError(message) {
+    ui.state = "error";
+    ui.draftPort = null;
+    setBusy(false);
+    setStatus(message || "Something went wrong.", true);
+    updateChips();
+    if (ui.raw) {
+      ui.draft = ui.raw;
+      showPreview(ui.raw);
+      setWarn([]);
+      updateChips();
+    }
+  }
+
+  function statsSuffix() {
+    if (!CFG.debug || !ui.stats?.tokPerSec) return "";
+    return ` · ${ui.stats.tokPerSec.toFixed(0)} tok/s`;
+  }
+
+  function canAutoInsert() {
+    if (!ui.open || !ui.target?.isConnected) return false;
+    if (ui.dirty) return false;
+    return readDraftText() === ui.startDraft;
+  }
+
+  async function insertDraft(text, auto) {
+    if (!ui.open || !ui.target?.isConnected) return false;
+    if (!text) return false;
+    try {
+      ui.inserting = true;
+      const res = await callBridge("insert", { text });
+      ui.original = res.original;
+      ui.inserted = { text };
+      ui.draft = text;
+      ui.raw = text;
+      ui.state = "done";
+      ui.dirty = false;
+      ui.suppressInputUntil = Date.now() + 500;
+      showPreview(text);
+      updateChips();
+      setStatus(`Inserted · ${(text.match(/\S+/g) || []).length} words`);
+      return true;
+    } catch (err) {
+      setStatus(err?.message || "Couldn't insert the draft.", true);
+      return false;
+    } finally {
+      ui.inserting = false;
+      setTimeout(() => {
+        ui.inserting = false;
+      }, 300);
+    }
+  }
+
+  async function removeInserted() {
+    if (!ui.inserted || !ui.original) return false;
+    try {
+      await callBridge("restore", { original: ui.original });
+      ui.inserted = null;
+      ui.original = "";
+      return true;
+    } catch (err) {
+      setStatus(err?.message || "Couldn't remove the draft.", true);
+      return false;
+    }
+  }
+
+  async function undoInsert() {
+    if (!ui.inserted) return;
+    const text = ui.inserted.text;
+    if (await removeInserted()) {
+      ui.state = "done";
+      ui.draft = text;
+      ui.raw = text;
+      ui.dirty = false;
+      showPreview(text);
+      setStatus("Draft removed. Insert puts it back.");
+      updateChips();
+    } else {
+      setStatus("Couldn't remove the draft automatically. Undo with Ctrl+Z.", true);
+    }
+  }
+
+  async function replaceInserted(text) {
+    if (!ui.original) return false;
+    try {
+      ui.inserting = true;
+      await callBridge("restore", { original: ui.original });
+      const res = await callBridge("insert", { text });
+      ui.original = res.original;
+      ui.inserted = { text };
+      ui.draft = text;
+      ui.raw = text;
+      ui.dirty = false;
+      ui.suppressInputUntil = Date.now() + 500;
+      showPreview(text);
+      return true;
+    } catch (err) {
+      setStatus(err?.message || "Couldn't replace the draft.", true);
+      return false;
+    } finally {
+      ui.inserting = false;
+      setTimeout(() => {
+        ui.inserting = false;
+      }, 300);
+    }
+  }
+
+  function refine(action) {
+    const source = ui.inserted?.text || ui.draft;
+    if (!source || ui.dirty || ui.state !== "done") return;
+    closePort(ui.refinePort);
+    ui.refinePort = null;
+    ui.state = "refining";
+    setBusy(true);
+    setStatus(
+      action === "detailed"
+        ? "Expanding draft…"
+        : `Rewriting ${REFINE_LABEL[action]?.toLowerCase() || ""}…`
+    );
+    updateChips();
+
+    const refinePayload = {
+      draft: source,
+      action,
+      sessionId: ui.sessionId,
+      context: {
+        kind: ui.context.kind,
+        subject: ui.context.subject,
+        messages: ui.context.messages,
+        intent: intentEl.value.trim() || lastIntent.get(ui.target) || "",
+        draftSoFar: ui.context.draftSoFar,
+        maxContextTokens: CFG.maxContextTokens,
+      },
+    };
+
+    let refineRaw = "";
+    ui.refinePort = makePort(
+      { type: "refine", payload: refinePayload },
+      (m) => {
+        if (m.t === "chunk") {
+          if (ui.state !== "refining") return;
+          refineRaw += m.v;
+          schedulePreview(refineRaw);
+        } else if (m.t === "meta") {
+          setBadge(m.provider, m.model, m.fallback);
+        } else if (m.t === "fallback") {
+          if (ui.state === "refining") setStatus("Cloud unavailable — using Local CPU…");
+        } else if (m.t === "phase" && m.phase === "grounding") {
+          if (ui.state === "refining") setStatus("Checking facts…");
+        } else if (m.t === "done") {
+          if (ui.state !== "refining") return;
+          ui.refinePort = null;
+          if (ui.dirty) {
+            ui.state = "done";
+            setBusy(false);
+            setStatus("Draft changed; rewrite not applied.", true);
+            updateChips();
+            return;
+          }
+          const finalText = String(m.text || "").trim();
+          if (!finalText) {
+            ui.state = "done";
+            setBusy(false);
+            setStatus("The model returned nothing. Kept the current draft.", true);
+            updateChips();
+            return;
+          }
+          if (ui.inserted) {
+            replaceInserted(finalText).then((ok) => {
+              ui.state = "done";
+              setBusy(false);
+              if (ok) {
+                setWarn(m.warnings);
+                setStatus(`Updated · ${(finalText.match(/\S+/g) || []).length} words`);
+              } else {
+                setStatus("Couldn't replace the draft. Use Copy.", true);
+              }
+              updateChips();
+            });
+          } else {
+            ui.draft = finalText;
+            ui.raw = finalText;
+            ui.state = "done";
+            setBusy(false);
+            showPreview(finalText);
+            setWarn(m.warnings);
+            setStatus("Updated — review, then click Insert.");
+            updateChips();
+          }
+        } else if (m.t === "error") {
+          ui.refinePort = null;
+          ui.state = "done";
+          setBusy(false);
+          if (ui.inserted) {
+            showPreview(ui.inserted.text);
+          } else if (ui.draft) {
+            showPreview(ui.draft);
+          }
+          setStatus(m.message, true);
+          updateChips();
+        }
+      }
+    );
+  }
+
+  async function regenerate() {
+    if (!ui.draft || ui.dirty || ui.state !== "done") return;
+    if (ui.inserted && !(await removeInserted())) {
+      setStatus("Couldn't remove the old draft; undo it manually first.", true);
+      return;
+    }
+    ui.draft = "";
+    ui.raw = "";
+    ui.inserted = null;
+    ui.state = "idle";
+    chipsEl.hidden = true;
+    generate();
+  }
+
+  function copyDraft() {
+    const text = ui.draft || ui.raw;
+    if (!text) return;
+    navigator.clipboard?.writeText(text).then(
+      () => setStatus("Copied to clipboard."),
+      () => setStatus("Copy failed — select the preview and copy it.", true)
+    );
+  }
+
+  function stopRequest() {
+    if (ui.state === "generating") {
+      closePort(ui.draftPort);
+      ui.draftPort = null;
+      clearTimeout(ui.waitTimer);
+      ui.state = ui.raw ? "done" : "idle";
+      setBusy(false);
+      if (ui.raw) {
+        ui.draft = ui.raw;
+        showPreview(ui.raw);
+        setStatus("Stopped. Partial draft ready — review, then click Insert.");
+      } else {
+        setStatus("Stopped.");
+      }
+      updateChips();
+      return;
+    }
+    if (ui.state === "refining") {
+      closePort(ui.refinePort);
+      ui.refinePort = null;
+      ui.state = "done";
+      setBusy(false);
+      setStatus("Stopped rewriting.");
+      updateChips();
+    }
+  }
+
+  function scan() {
+    const root = getComposeRoot();
+    if (!root || isForward()) {
+      for (const r of Array.from(buttons.keys())) removeButton(r);
+      if (ui.open && (!ui.target?.isConnected || isForward())) closePanel();
+      lastRoot = null;
+      return;
+    }
+    if (root !== lastRoot) {
+      lastRoot = root;
+      debug("compose root", root.id || root.className);
+    }
+    if (!buttons.has(root)) makeButton(root);
+    for (const [r, entry] of buttons) {
+      if (!r.isConnected) {
+        removeButton(r);
+        continue;
+      }
+      positionButton(r, entry);
+    }
+    if (ui.open && ui.target && !ui.target.isConnected) closePanel();
+    if (ui.open && ui.target === root) {
+      watchEditor();
+      placePanel();
+    }
+  }
+
+  let scanTimer = null;
+  function scheduleScan() {
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(scan, 150);
+  }
+
+  let positionRaf = 0;
+  function schedulePosition() {
+    if (positionRaf) return;
+    positionRaf = requestAnimationFrame(() => {
+      positionRaf = 0;
+      for (const [root, entry] of buttons) {
+        if (!root.isConnected) {
+          removeButton(root);
+          continue;
+        }
+        positionButton(root, entry);
+      }
+      if (ui.open) placePanel();
+    });
+  }
+
+  if (!panelHost) {
+    mountPanel();
+    const observer = new MutationObserver(scheduleScan);
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", schedulePosition);
+    document.addEventListener("scroll", schedulePosition, true);
+    window.addEventListener("focus", () => {
+      schedulePosition();
+      if (ui.open) {
+        loadStatus();
+        watchEditor();
+      }
+    });
+    setInterval(schedulePosition, 1000);
+    scan();
+    scheduleScan();
+  }
+})();

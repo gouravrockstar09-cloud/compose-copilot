@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compose Copilot v2 — Setup</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">✦</span>
+        <span>Compose Copilot</span>
+        <span id="version" class="version">v2</span>
+      </div>
+      <div class="top-actions">
+        <span id="active-line" class="active-line">Loading…</span>
+        <button id="open-gmail" class="btn ghost" type="button">Open Gmail</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <div>
+          <h1>Draft replies with the model you choose.</h1>
+          <p>
+            Cloud by default. Local CPU when the connection fails. OpenCode,
+            OpenRouter, any OpenAI-compatible endpoint, and Ollama.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <button id="save" class="btn primary" type="button" disabled>Save changes</button>
+        </div>
+      </section>
+
+      <div id="banner" class="banner" hidden></div>
+
+      <section id="providers" class="grid" aria-label="Model providers"></section>
+
+      <section class="card options-card">
+        <div class="card-head">
+          <div>
+            <h2>Behavior</h2>
+            <p class="hint">These settings apply to every provider.</p>
+          </div>
+        </div>
+        <label class="check">
+          <input id="fallback" type="checkbox" />
+          <span>
+            <strong>Use Local CPU when the cloud is unreachable</strong>
+            <small>Network or timeout failures only. Never on a rejected key, rate limit or provider error. No cloud fallback from Local CPU.</small>
+          </span>
+        </label>
+        <label class="check">
+          <input id="ground" type="checkbox" />
+          <span>
+            <strong>Fact-check pass when a draft raises a warning</strong>
+            <small>Cloud only. The local CPU profile skips the second pass to keep offline drafts fast.</small>
+          </span>
+        </label>
+      </section>
+
+      <section class="card privacy">
+        <h2>Privacy</h2>
+        <p>
+          Keys and settings stay in this Chrome profile's local extension
+          storage. They are never synced or sent anywhere except the provider
+          you select. Mail text is sent to that provider only when you click
+          Generate. Local CPU keeps the thread on this machine. There is no
+          auto-send.
+        </p>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

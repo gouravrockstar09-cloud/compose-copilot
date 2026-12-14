@@ -1,0 +1,108 @@
+{
+  "label": "go-deepseek-v4.1-flash",
+  "provider": "OpenCode Go",
+  "baseUrl": "https://opencode.ai/inference/go/openai/v1",
+  "model": "deepseek-v4.1-flash",
+  "ground": false,
+  "reasoningEffort": "low",
+  "maxContextTokens": 8000,
+  "maxPredict": 2000,
+  "startedAt": "2026-12-13T12:43:57.755Z",
+  "finishedAt": "2026-12-13T12:44:17.528Z",
+  "passed": 1,
+  "total": 1,
+  "modelInfo": {
+    "id": "deepseek-v4.1-flash",
+    "name": "DeepSeek V4.1 Flash 1017",
+    "context": 1000000,
+    "promptPrice": 1.5e-7,
+    "completionPrice": 6e-7,
+    "recommended": "chat-completions",
+    "chatCompletions": true,
+    "type": "chat"
+  },
+  "results": [
+    {
+      "id": "reply-atlas-long-20",
+      "kind": "reply",
+      "ok": true,
+      "pass": true,
+      "failures": [],
+      "ttftMs": 18744,
+      "totalMs": 19768,
+      "groundMs": null,
+      "words": 108,
+      "text": "Hi Priya,\n\nHere is the detailed Atlas status. Friday the 18th is confirmed, pending legal. The comp reel is final. The deck is in review and includes Marcus's case study. The 2K ProRes review file is covered.\n\nLegal approval is expected Wednesday. The one open risk is legal approval of the pricing sheet, which gates the client pack. I propose a run-through on Wednesday the 16th ahead of the Thursday the 17th client review so we can walk through the materials before they go to Northstar.\n\nPlease let me know if the client needs anything else so we can account for it before the pack goes out.\n\nBest,",
+      "warnings": [],
+      "stats": {
+        "promptTokens": 1594,
+        "completionTokens": 1706,
+        "tokPerSec": 86.30109267503035
+      },
+      "cost": 0.0012626999999999998,
+      "score": {
+        "pass": true,
+        "failures": [],
+        "mustUse": [
+          {
+            "fact": "Friday",
+            "present": true
+          },
+          {
+            "fact": "18",
+            "present": true
+          },
+          {
+            "fact": "reel",
+            "present": true
+          },
+          {
+            "fact": "deck",
+            "present": true
+          },
+          {
+            "fact": "case study",
+            "present": true
+          },
+          {
+            "fact": "legal",
+            "present": true
+          },
+          {
+            "fact": "Wednesday",
+            "present": true
+          },
+          {
+            "fact": "ProRes",
+            "present": true
+          },
+          {
+            "fact": "risk / open item",
+            "present": true
+          }
+        ],
+        "mustNot": [
+          {
+            "fact": "already approved",
+            "present": false
+          },
+          {
+            "fact": "cancelled",
+            "present": false
+          },
+          {
+            "fact": "Thursday the 18th",
+            "present": false
+          }
+        ],
+        "unknownNumbers": [],
+        "markdown": false,
+        "subjectLine": false,
+        "commentary": false,
+        "wordCount": 108,
+        "inRange": true,
+        "warnings": []
+      }
+    }
+  ]
+}

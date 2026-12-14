@@ -1,0 +1,71 @@
+{
+  "manifest_version": 3,
+  "name": "Compose Copilot v2",
+  "version": "1.0.0",
+  "description": "Cloud and offline reply drafting for Gmail and Roundcube webmail. OpenCode, OpenRouter, custom endpoints and local Ollama.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0AHpqEsQBAntr8uSfZZYI6dTTAHyFHI2LIcmDnu/iGNAZHDg2BmzNTt+LLu7vI97p0Y9yW8wsEyVrwTerw3IhY3o3kSfn+3l9zBXy/I7mTMmBQebI11yNOjXiqJWpr2EOebqCM4W3a2Mi6vYJktGwmXBTQvrRccj1IJEsn3mSQrt5WsaRPc+uB+NeTYjMNNRaBpyaqYHcH0ePNXEUTw6JLt8PuaJ72csXjnCxIKPT0a1ShIzWZdnJn78TfHuC+dtkpJfxJbxmIVgKarlksh3ShVPfzDsC1FkpQEb0MtMxfX2o/bXNtjVS5SkJis0dpkU9Hkad3f5TLlQ1M2GFLhp2QIDAQAB",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Compose Copilot setup",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://mail.google.com/*",
+    "https://opencode.ai/*",
+    "https://openrouter.ai/*",
+    "http://127.0.0.1:11434/*",
+    "http://localhost:11434/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://mail.google.com/*"],
+      "js": ["src/content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.ac.in/*"
+      ],
+      "js": ["src/roundcube-main.js"],
+      "run_at": "document_idle",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://*.ac.in/*"
+      ],
+      "js": ["src/roundcube.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:*"
+  },
+  "minimum_chrome_version": "120"
+}

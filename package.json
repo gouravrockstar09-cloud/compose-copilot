@@ -1,0 +1,12 @@
+{
+  "name": "gmail-compose-copilot",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-only Gmail compose drafting with Ollama. Tests and eval harness.",
+  "scripts": {
+    "test": "node --test",
+    "lab": "node eval/run.mjs",
+    "smoke": "node test/ollama-smoke.mjs"
+  }
+}

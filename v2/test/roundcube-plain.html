@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Roundcube plain-text fixture — v2</title>
+    <style>
+      body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #eef2f5; color: #1c2226; }
+      .page { width: min(900px, calc(100vw - 40px)); margin: 32px auto; }
+      .subject { box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid #cbd5df; border-radius: 6px; font: inherit; margin-bottom: 10px; }
+      #composebodycontainer { width: 680px; background: #fff; border: 1px solid #cbd5df; border-radius: 8px; padding: 10px; }
+      #composebody { box-sizing: border-box; width: 100%; height: 320px; resize: vertical; border: 1px solid #cbd5df; border-radius: 6px; padding: 10px; font: 14px/1.45 ui-monospace, Consolas, monospace; }
+      .toolbar { display: flex; gap: 8px; margin-top: 10px; }
+      .toolbar button { padding: 6px 12px; border: 1px solid #cbd5df; border-radius: 6px; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <input id="compose-subject" class="subject" value="Re: Atlas launch — final status" />
+      <div id="composebodycontainer">
+        <textarea id="composebody" spellcheck="false"></textarea>
+      </div>
+      <div class="toolbar"><button type="button">Send</button></div>
+    </div>
+    <script>
+      (() => {
+        const ta = document.querySelector("#composebody");
+        ta.value = "\n\n-- \nGourav\n\nOn 13-12-26 19:30, Priya wrote:\n> Latest message: please send the final status update and confirm Friday the 18th.\n>\n> On 12-12-26 10:00, Gourav wrote:\n> > Earlier message: the reel is final and the deck is in review.\n> > > Oldest message: legal approval is expected Wednesday.";
+
+        const DRAFT = "Hi Priya,\n\nHere is the status update: the reel is final, the deck is in review with Marcus's case study, and legal approval is the one open risk. Friday the 18th still holds.\n\nBest,";
+
+        function stream(port, text, delay, onDone) {
+          let i = 0;
+          const timer = setInterval(() => {
+            if (port.__closed) { clearInterval(timer); return; }
+            if (i >= text.length) { clearInterval(timer); onDone(); return; }
+            port.__emit({ t: "chunk", v: text.slice(i, i + 4) });
+            i += 4;
+          }, delay);
+        }
+
+        window.chrome = {
+          runtime: {
+            lastError: null,
+            sendMessage(msg, cb) {
+              if (msg.type === "status") {
+                cb({ provider: "opencodeGo", providerLabel: "OpenCode Go", model: "hy4-flash", configured: true, cloud: true, fallbackEnabled: true });
+              } else cb({ ok: false, error: "unknown" });
+            },
+            openOptionsPage() {},
+            connect() {
+              const listeners = [];
+              const disconnectListeners = [];
+              const port = {
+                __closed: false,
+                __emit(msg) { if (!port.__closed) for (const fn of listeners) fn(msg); },
+                onMessage: { addListener(fn) { listeners.push(fn); } },
+                onDisconnect: { addListener(fn) { disconnectListeners.push(fn); } },
+                disconnect() { if (port.__closed) return; port.__closed = true; for (const fn of disconnectListeners) fn(); },
+                postMessage(msg) {
+                  if (msg.type === "warmup") { setTimeout(() => port.__emit({ t: "warmupDone", skipped: true }), 60); return; }
+                  if (msg.type === "draft") {
+                    window.__lastDraftPayload = msg.payload;
+                    setTimeout(() => {
+                      port.__emit({ t: "meta", provider: "OpenCode Go", model: "hy4-flash" });
+                      stream(port, DRAFT, 8, () => port.__emit({ t: "done", text: DRAFT, warnings: [], words: DRAFT.split(/\s+/).filter(Boolean).length, stats: { tokPerSec: 34 } }));
+                    }, 100);
+                  }
+                },
+              };
+              return port;
+            },
+          },
+        };
+
+        window.rcmail = {
+          env: { action: "compose", compose_mode: "reply", top_posting: true, mailbox: "INBOX", request_token: "fixture" },
+          editor: {
+            is_html: () => false,
+            get_content: () => ta.value,
+            replace: ({ text }) => {
+              const start = ta.selectionStart ?? ta.value.length;
+              const end = ta.selectionEnd ?? start;
+              ta.setRangeText(text, start, end, "end");
+              ta.dispatchEvent(new Event("input", { bubbles: true }));
+            },
+            set_content: (value) => {
+              ta.value = value;
+              ta.dispatchEvent(new Event("input", { bubbles: true }));
+            },
+            save: () => {},
+            focus: () => ta.focus(),
+          },
+        };
+      })();
+    </script>
+    <script src="../src/roundcube-main.js"></script>
+    <script src="../src/roundcube.js"></script>
+  </body>
+</html>

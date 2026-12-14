@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Gmail compose fixture</title>
+  <style>
+    body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f6f8fc; }
+    .shell { display: flex; justify-content: flex-end; align-items: flex-end; min-height: 100vh; padding: 24px; box-sizing: border-box; }
+    .compose { width: 520px; background: #fff; border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.22); overflow: hidden; }
+    .header { padding: 10px 14px; font-weight: 600; color: #444; border-bottom: 1px solid #e5e7eb; }
+    .subject { padding: 8px 14px; border-bottom: 1px solid #eef0f2; }
+    .subject input { width: 100%; border: 0; outline: 0; font: inherit; padding: 4px 0; }
+    .body { min-height: 220px; padding: 12px 14px; outline: 0; }
+    .gmail_signature { color: #5f6368; margin-top: 12px; }
+    .gmail_quote { margin-top: 16px; padding-left: 10px; border-left: 2px solid #dadce0; color: #5f6368; }
+    .gmail_quote blockquote { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid #e0e3e7; }
+    .toolbar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid #eef0f2; }
+    .send { background: #0b57d0; color: #fff; border-radius: 18px; padding: 7px 18px; font-weight: 600; cursor: pointer; }
+    .send[aria-disabled="true"] { opacity: .55; }
+    .spacer { flex: 1; }
+    .trash { cursor: pointer; }
+    .note { position: fixed; left: 16px; bottom: 16px; color: #5f6368; font-size: 12px; max-width: 340px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="compose" role="dialog" aria-label="Compose">
+      <div class="header">Reply</div>
+      <div class="subject"><input name="subjectbox" placeholder="Subject" /></div>
+      <div class="body" contenteditable="true" role="textbox" g_editable="true" aria-label="Message Body" aria-multiline="true">
+        <div><br /></div>
+        <div class="gmail_signature">Gourav</div>
+        <div class="gmail_quote">
+          Hi Gourav, can we do the client review on Thursday at 3? I want to walk through the final comps before the deck goes out.
+          <br /><br />
+          On Mon, Dec 7, 2026 at 10:00 AM Priya &lt;priya@example.com&gt; wrote:
+          <blockquote>Earlier message: please bring the latest deck.</blockquote>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="send" role="button" data-tooltip="Send (Ctrl-Enter)" aria-disabled="true">Send</div>
+        <div class="spacer"></div>
+        <div class="trash" role="button" aria-label="Discard draft">🗑</div>
+      </div>
+    </div>
+  </div>
+  <div class="note">
+    Fixture for the extension UI. The mock port streams a canned draft; no network and no real Gmail.
+  </div>
+
+  <script>
+    // Mock chrome.runtime so content.js can run on this static page without the extension.
+    (() => {
+      const DRAFT = "Hi Priya,\n\nThursday at 3 works for me. I'll bring the final comps and can share the deck beforehand.\n\nBest,";
+      const SHORT = "Hi Priya,\n\nThursday at 3 works. I'll bring the comps and share the deck beforehand.\n\nBest,";
+      const FORMAL = "Dear Priya,\n\nThursday at 3 is suitable. I will bring the final comps and can provide the deck in advance.\n\nBest regards,";
+      const LONG = "Hi Priya,\n\nThank you for the note. Thursday at 3 works for me, and I will bring the final comps so we can walk through them together before the deck goes out. I can also share the deck beforehand so you have time to review the structure before the client review.\n\nIf there is anything specific you would like me to cover in the comps section, please let me know and I will make sure it is included. I can also prepare a short summary of the changes since the last review.\n\nWould you like me to send the deck on Wednesday morning? That should give you enough time to review it without cutting it close.\n\nBest,";
+
+      function stream(port, text, delay, onDone) {
+        let i = 0;
+        const timer = setInterval(() => {
+          if (port.__closed) {
+            clearInterval(timer);
+            return;
+          }
+          if (i >= text.length) {
+            clearInterval(timer);
+            onDone();
+            return;
+          }
+          const chunk = text.slice(i, i + 4);
+          i += 4;
+          port.__emit({ t: "chunk", v: chunk });
+        }, delay);
+      }
+
+      window.chrome = {
+        runtime: {
+          connect() {
+            const listeners = [];
+            const disconnectListeners = [];
+            const port = {
+              __closed: false,
+              __emit(msg) {
+                if (port.__closed) return;
+                for (const fn of listeners) fn(msg);
+              },
+              onMessage: { addListener(fn) { listeners.push(fn); } },
+              onDisconnect: { addListener(fn) { disconnectListeners.push(fn); } },
+              disconnect() {
+                if (port.__closed) return;
+                port.__closed = true;
+                for (const fn of disconnectListeners) fn();
+              },
+              postMessage(msg) {
+                if (msg.type === "warmup") {
+                  setTimeout(() => port.__emit({ t: "warmupDone", stats: {} }), 250);
+                  return;
+                }
+                if (msg.type === "draft") {
+                  setTimeout(() => {
+                    stream(port, DRAFT, 25, () => {
+                      port.__emit({
+                        t: "done",
+                        text: DRAFT,
+                        warnings: [],
+                        words: DRAFT.split(/\s+/).filter(Boolean).length,
+                        stats: { tokPerSec: 132, ttftMs: 180 },
+                      });
+                    });
+                  }, 350);
+                  return;
+                }
+                if (msg.type === "refine") {
+                  const text =
+                    msg.payload?.action === "formal"
+                      ? FORMAL
+                      : msg.payload?.action === "detailed"
+                        ? LONG
+                        : SHORT;
+                  setTimeout(() => {
+                    stream(port, text, 20, () => {
+                      port.__emit({
+                        t: "done",
+                        text,
+                        warnings: [],
+                        words: text.split(/\s+/).filter(Boolean).length,
+                        stats: { tokPerSec: 132 },
+                      });
+                    });
+                  }, 120);
+                }
+              },
+            };
+            return port;
+          },
+        },
+      };
+
+      // Gmail-like Send enabling.
+      const body = document.querySelector(".body");
+      const send = document.querySelector(".send");
+      body.addEventListener("input", () => send.setAttribute("aria-disabled", "false"));
+    })();
+  </script>
+  <script src="../../src/content.js"></script>
+</body>
+</html>

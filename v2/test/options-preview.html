@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compose Copilot v2 — Setup preview</title>
+    <link rel="stylesheet" href="../options/options.css" />
+    <script>
+      const demoSettings = {
+        version: 2,
+        activeProvider: "opencodeGo",
+        fallbackEnabled: true,
+        groundDrafts: true,
+        profiles: {
+          opencode: {
+            baseUrl: "https://opencode.ai/inference/openai/v1",
+            apiKey: "oc_sk_demo",
+            model: "big-pickle",
+          },
+          opencodeGo: {
+            baseUrl: "https://opencode.ai/inference/go/openai/v1",
+            apiKey: "oc_sk_demo",
+            model: "hy4-flash",
+          },
+          openrouter: {
+            baseUrl: "https://openrouter.ai/api/v1",
+            apiKey: "",
+            model: "",
+          },
+          custom: { baseUrl: "", apiKey: "", model: "" },
+          ollama: { baseUrl: "http://127.0.0.1:11434", model: "gemma3:4b" },
+        },
+      };
+      if (new URLSearchParams(location.search).has("fresh")) {
+        demoSettings.profiles.opencodeGo.apiKey = "";
+      }
+      const demoModels = [
+        { id: "big-pickle", name: "Big Pickle", context: 200000, promptPrice: 0, completionPrice: 0, recommended: "chat-completions", chatCompletions: true },
+        { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1017", context: 1000000, promptPrice: 1.5e-7, completionPrice: 6e-7, recommended: "chat-completions", chatCompletions: true },
+        { id: "hy4-flash", name: "Hy4 flash", context: 1048576, promptPrice: 7e-8, completionPrice: 2.81e-7, recommended: "chat-completions", chatCompletions: true },
+        { id: "claude-fable-5", name: "Claude Fable 5", context: 1000000, promptPrice: 0.00001, completionPrice: 0.00005, recommended: "messages", chatCompletions: false },
+      ];
+      window.chrome = {
+        storage: {
+          local: {
+            get: async () => ({ cc2_settings: demoSettings }),
+            set: async () => {},
+          },
+        },
+        runtime: {
+          lastError: null,
+          getManifest: () => ({ version: "1.0.0" }),
+          sendMessage: (msg, cb) => {
+            if (msg.type === "status") {
+              cb({
+                provider: "opencodeGo",
+                providerLabel: "OpenCode Go",
+                model: "hy4-flash",
+                configured: true,
+                fallbackEnabled: true,
+                cloud: true,
+              });
+            } else if (msg.type === "listModels") {
+              cb({ ok: true, models: demoModels });
+            } else if (msg.type === "test") {
+              cb({ ok: true, text: "OK", ms: 128 });
+            } else {
+              cb({ ok: false, error: "Unknown message" });
+            }
+          },
+          openOptionsPage: () => {},
+        },
+        permissions: {
+          contains: async () => true,
+          request: async () => true,
+        },
+      };
+    </script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">✦</span>
+        <span>Compose Copilot</span>
+        <span id="version" class="version">v2</span>
+      </div>
+      <div class="top-actions">
+        <span id="active-line" class="active-line">Loading…</span>
+        <button id="open-gmail" class="btn ghost" type="button">Open Gmail</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <div>
+          <h1>Draft replies with the model you choose.</h1>
+          <p>
+            Cloud by default. Local CPU when the connection fails. OpenCode,
+            OpenRouter, any OpenAI-compatible endpoint, and Ollama.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <button id="save" class="btn primary" type="button" disabled>Save changes</button>
+        </div>
+      </section>
+
+      <div id="banner" class="banner" hidden></div>
+
+      <section id="providers" class="grid" aria-label="Model providers"></section>
+
+      <section class="card options-card">
+        <div class="card-head">
+          <div>
+            <h2>Behavior</h2>
+            <p class="hint">These settings apply to every provider.</p>
+          </div>
+        </div>
+        <label class="check">
+          <input id="fallback" type="checkbox" />
+          <span>
+            <strong>Use Local CPU when the cloud is unreachable</strong>
+            <small>Network or timeout failures only. Never on a rejected key, rate limit or provider error. No cloud fallback from Local CPU.</small>
+          </span>
+        </label>
+        <label class="check">
+          <input id="ground" type="checkbox" />
+          <span>
+            <strong>Fact-check pass when a draft raises a warning</strong>
+            <small>Cloud only. The local CPU profile skips the second pass to keep offline drafts fast.</small>
+          </span>
+        </label>
+      </section>
+
+      <section class="card privacy">
+        <h2>Privacy</h2>
+        <p>
+          Keys and settings stay in this Chrome profile's local extension
+          storage. They are never synced or sent anywhere except the provider
+          you select.
+        </p>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+    <script type="module" src="../options/options.js"></script>
+  </body>
+</html>
