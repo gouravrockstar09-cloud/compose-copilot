@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Compose Copilot v3",
-  "version": "3.0.1",
-  "description": "Cloud, Local GPU and offline Local CPU reply drafting for Gmail and Roundcube webmail. OpenCode, OpenRouter, custom endpoints and Ollama.",
+  "version": "3.1.0",
+  "description": "Cloud, Local GPU and offline Local CPU reply drafting for Gmail, Roundcube and generic webmail. OpenCode, OpenRouter, custom endpoints and Ollama.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0AHpqEsQBAntr8uSfZZYI6dTTAHyFHI2LIcmDnu/iGNAZHDg2BmzNTt+LLu7vI97p0Y9yW8wsEyVrwTerw3IhY3o3kSfn+3l9zBXy/I7mTMmBQebI11yNOjXiqJWpr2EOebqCM4W3a2Mi6vYJktGwmXBTQvrRccj1IJEsn3mSQrt5WsaRPc+uB+NeTYjMNNRaBpyaqYHcH0ePNXEUTw6JLt8PuaJ72csXjnCxIKPT0a1ShIzWZdnJn78TfHuC+dtkpJfxJbxmIVgKarlksh3ShVPfzDsC1FkpQEb0MtMxfX2o/bXNtjVS5SkJis0dpkU9Hkad3f5TLlQ1M2GFLhp2QIDAQAB",
   "icons": {
     "16": "icons/icon16.png",
@@ -11,7 +11,8 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Compose Copilot setup",
+    "default_title": "Compose Copilot",
+    "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -19,7 +20,7 @@
       "128": "icons/icon128.png"
     }
   },
-  "permissions": ["storage"],
+  "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": [
     "https://mail.google.com/*",
     "https://opencode.ai/*",

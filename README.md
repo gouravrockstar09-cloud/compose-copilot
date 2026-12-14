@@ -5,22 +5,31 @@ Chrome Manifest V3 extension that reads the thread you are replying to, turns on
 line of intent into a draft, and inserts it only when you click **Insert**. No
 Gmail API, no OAuth, no auto-send.
 
-**Current release: v3 3.0.1** (in [`v3/`](v3/)) — Local GPU drafting with security hardening. v2 1.0.0 remains in [`v2/`](v2/), and v1 stays frozen at the repository root.
+**Current release: v3.1.0** (in [`v3/`](v3/)) — generic webmail, any-host Roundcube, custom instructions/sign-off, draft variants, blank-subject suggestions, toolbar popup, export/import without keys, and diagnostics. v2 1.0.0 remains in [`v2/`](v2/), and v1 stays frozen at the repository root.
 
 ## What it does
 
 - **Gmail** reply and new-mail drafting with an inline sparkle, one-line intent,
   preview panel, Insert, Undo, signatures, and tone/length chips.
-- **Roundcube webmail** reply and new-mail drafting on academic `.ac.in` hosts.
-  The nested quote is read as the full thread: earlier messages plus the latest
-  target.
+- **Roundcube webmail** reply and new-mail drafting on built-in academic
+  `.ac.in` hosts, plus any HTTPS Roundcube host you enable per site from the
+  toolbar popup. The nested quote is read as the full thread.
+- **Generic webmail**: click the toolbar icon and choose **Draft on this page**.
+  Compose and thread detection run automatically (no text-selection workflow),
+  with textarea/contenteditable insertion and undo. Best effort; top frame only.
+- **Writing style and variants**: custom instructions and preferred sign-off in
+  Setup; **More options** adds two draft alternatives on cloud and Local GPU
+  (disabled on Local CPU); **Subject** suggests a subject only for a blank
+  subject field on a new compose.
 - **Preview first**: nothing is written into the compose body until you click
-  **Insert**. Shorter, Detailed, Formal, Warmer, Regenerate, Undo and Copy all
-  work on the preview or inserted draft.
+  **Insert**. Shorter, Detailed, Formal, Warmer, Regenerate, Undo, Copy, Retry
+  and keyboard shortcuts all work on the preview or inserted draft.
 - **Cloud, Local GPU or Local CPU**: bring your own key for a cloud provider, run
   a GPU model through Ollama, use a small CPU model offline, or fall back
   automatically. Cloud failures with a network error or timeout try Local GPU
   first, then Local CPU; a Local GPU failure also falls back to Local CPU.
+- **Backup and diagnostics**: export/import settings without API keys; Sites
+  card; copy a diagnostics report with no keys, mail text or custom instructions.
 - **No auto-send** and no mail-content logging.
 
 ## Providers
@@ -64,8 +73,11 @@ release.
 
 - API keys and settings are stored in `chrome.storage.local` for this Chrome
   profile; they are not synced and never logged.
-- Cloud providers receive the thread, your intent and the draft only when you
-  click **Generate** (or a refinement chip).
+- Cloud providers receive the thread, your intent, the draft and any active
+  custom instructions / preferred sign-off only when you click **Generate**,
+  **More options**, **Suggest subject**, or a refinement chip. Generic webmail is
+  injected only by clicking **Draft on this page** in the popup and reads only
+  the compose box and bounded thread regions.
 - Local GPU and Local CPU keep the mail on the machine.
 - No analytics, no remote code, no auto-send.
 - Security and data-flow details: [`SECURITY.md`](SECURITY.md).
@@ -75,9 +87,10 @@ release.
 ```
 manifest.json, src/, icons/, test/   v1: local-only Gmail extension (frozen)
 v2/                                  v2 1.0.0: cloud + Local CPU + Roundcube
-v3/                                  v3 3.0.0: adds Local GPU + three-tier fallback
-  src/                               background, providers, Gmail + Roundcube shells
-  options/                           setup page with Local GPU controls
+v3/                                  v3 3.1.0: generic webmail, any-host Roundcube, style, variants
+  src/                               background, providers, Gmail + Roundcube + generic shells
+  popup/                             toolbar popup (activeTab injection, site toggle)
+  options/                           setup page with Local GPU controls, style, sites, backup
   setup-gpu.cmd, setup/              Windows GPU setup
   setup-local.cmd, setup/            Windows Local CPU setup
   START-HERE.md, SETUP.md            install and troubleshooting
@@ -86,6 +99,7 @@ Demo/                                early local rewrite prototype
 eval/                                fixtures, scoring, cloud/CPU/GPU lab results
 V2_PLAN.md                           v2 design, review and release notes
 V3_PLAN.md                           v3 design, bake-off and GitHub landscape
+V31_PLAN.md                          v3.1 design: popup, generic webmail, any-host Roundcube, style
 SECURITY.md                          security, privacy and data-flow model
 V1_README.md                         original v1 README
 ```
@@ -111,10 +125,11 @@ Lab results and methodology are in [`eval/`](eval/); the GPU bake-off is
 
 ## Roadmap
 
-- **v3 shipped:** Local GPU provider, model presets, context/thinking controls,
-  GPU split and tok/s test, three-tier fallback, Windows GPU setup.
-- Generic webmail support for more Roundcube installations.
-- Outlook and other webmail clients.
+- **v3.1 shipped:** toolbar popup, generic webmail adapter, any-host Roundcube,
+  custom instructions + sign-off, on-demand variants, blank-subject suggestions,
+  Retry/shortcuts, settings export/import, Sites card and diagnostics.
+- Generic webmail profiles for more webmail clients.
+- Native mail clients (not planned).
 
 ## License
 

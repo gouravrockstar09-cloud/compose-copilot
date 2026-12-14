@@ -1,5 +1,67 @@
 # Changelog
 
+## 3.1.0 — 2026-12-15
+
+Generic webmail, any-host Roundcube, writing style, variants, subject
+suggestions and limited UX polish. Drop-in upgrade: same pinned extension ID and
+`cc2_settings` storage key.
+
+- **Toolbar popup:** **Draft on this page**, **Enable/Disable Roundcube on this
+  site**, **Open Setup**, current hostname and active provider/model. Adds
+  `activeTab` and `scripting` permissions; the `action` popup replaces the old
+  open-options click handler. `onInstalled` still opens Setup on first install.
+- **Generic webmail adapter (`src/generic.js`):** injected only by an explicit
+  popup click on the active tab. Automatically detects compose editors and
+  thread messages (external message nodes, editor quote, or bounded thread
+  container), supports textarea and contenteditable insertion/undo, and drafts a
+  new email when no thread is present. Site profiles for Outlook Web, Proton
+  Mail, Fastmail, Zoho Mail and Yahoo Mail supplement generic scoring. No
+  selection workflow; no full-page scraping; top frame only. If no compose box
+  is found, a short notice appears and no sparkle/panel is shown.
+- **Any-host Roundcube:** enable per exact HTTPS origin from the popup
+  (optional host permission). Background stores `cc3_roundcube_sites`,
+  registers `src/roundcube-main.js` (MAIN) and `src/roundcube.js` for
+  `https://<host>/*_task=mail*`, injects into the current tab immediately, and
+  re-registers stored sites on startup/install. Disable/Remove unregisters
+  scripts and removes the origin permission; stale entries are pruned. Built-in
+  `.ac.in` matching remains. Added idempotency guards to both Roundcube scripts.
+- **Writing style:** custom instructions (max 1,500 chars) and preferred
+  sign-off (max 60 chars, single line) stored in `cc2_settings`. Appended to
+  draft/expand prompts as lower-priority style preferences; never included in
+  grounding or subject prompts. Sign-off appends only when missing. Options card
+  shows the cloud-sent note only for cloud providers; local providers show a
+  neutral local line.
+- **Draft variants:** **More options** adds two alternatives (total 3) on
+  demand via `payload.variant`; Option tabs switch preview, replace an inserted
+  draft, and keep Undo restoring the original compose. Disabled with tooltip on
+  Local CPU (`status.supportsVariants`).
+- **Subject suggestion:** new `subject` runtime message with provider fallback
+  and small output cap; sanitized to a single line (strips `Subject:`/`Re:`,
+  quotes/markdown, caps at 12 words/100 chars). **Subject** chip appears only on
+  blank subject fields for new compose; manual **Insert subject** only.
+- **Backup and diagnostics:** export settings JSON without any API keys; import
+  validates schema/URLs/lengths atomically and ignores key fields so existing
+  keys stay; diagnostics reports version, provider/model, flags, local Ollama
+  status and site count with no keys, mail or instruction text.
+- **Sites card** in Setup lists built-ins and enabled Roundcube sites with
+  Remove.
+- **Retry and keyboard/focus:** Retry button for draft, rewrite, variant and
+  subject errors; Enter generates, Esc stops or closes, Alt+Enter inserts,
+  focus moves to the intent box and returns safely on close.
+- Fixtures/tests: Gmail, Roundcube HTML/plain, generic textarea/contenteditable,
+  no-compose, popup preview and options preview exercised in browser tests;
+  unit and background smoke tests cover prompts, sign-off, subject, variants,
+  sites, export/import and diagnostics.
+
+Known limits in 3.1.0:
+
+- Generic webmail detection is best effort; cross-origin iframes,
+  shadow-DOM editors and exotic rich editors may not be detected or inserted
+  into.
+- Any-host Roundcube registration requires Chrome 120+ and an explicit site
+  permission grant.
+- Local CPU still does not support draft variants.
+
 ## 3.0.1 — 2026-12-15
 
 Security and privacy hardening.

@@ -49,9 +49,28 @@
     <script>
       (() => {
         const DRAFT = "Hi Priya,\n\nThursday at 3 works for me. I'll bring the final comps and can share the deck beforehand.\n\nBest,";
+        const ALT2 = "Hi Priya,\n\nYes, Thursday at 3 is good. I will have the final comps ready and can send the deck over beforehand.\n\nBest,";
+        const ALT3 = "Hi Priya,\n\nThursday at 3 works on my side. I will bring the final comps, and the deck can go out before the session.\n\nBest,";
         const SHORT = "Hi Priya,\n\nThursday at 3 works. I'll bring the comps and share the deck beforehand.\n\nBest,";
         const FORMAL = "Dear Priya,\n\nThursday at 3 is suitable. I will bring the final comps and can provide the deck in advance.\n\nBest regards,";
         const LONG = "Hi Priya,\n\nThank you for the note. Thursday at 3 works for me, and I will bring the final comps so we can walk through them together before the deck goes out. I can also share the deck beforehand so you have time to review the structure before the client review.\n\nIf there is anything specific you would like me to cover in the comps section, please let me know and I will make sure it is included. I can also prepare a short summary of the changes since the last review.\n\nWould you like me to send the deck on Wednesday morning? That should give you enough time to review it without cutting it close.\n\nBest,";
+
+        const params = new URLSearchParams(location.search);
+        if (params.has("new")) {
+          document.querySelector(".gmail_quote")?.remove();
+          document.querySelector('input[name="subjectbox"]').value = "";
+        }
+        const state = {
+          lastDraftPayload: null,
+          draftRequests: [],
+          lastRefinePayload: null,
+          lastSubjectPayload: null,
+          subjectRequests: 0,
+          failNextDraft: params.has("failDraft"),
+          failNextSubject: params.has("failSubject"),
+          failNextRefine: params.has("failRefine"),
+        };
+        window.__fixture = state;
 
         function stream(port, text, delay, onDone) {
           let i = 0;
@@ -74,15 +93,36 @@
           runtime: {
             lastError: null,
             sendMessage(msg, cb) {
+              const query = new URLSearchParams(location.search);
+              const localCpu = query.has("localcpu");
               if (msg.type === "status") {
                 cb({
-                  provider: "opencode",
-                  providerLabel: "OpenCode",
-                  model: "big-pickle",
+                  provider: localCpu ? "ollama" : "opencode",
+                  providerLabel: localCpu ? "Local CPU" : "OpenCode",
+                  model: localCpu ? "gemma3:4b" : "big-pickle",
                   configured: true,
-                  cloud: true,
+                  cloud: !localCpu,
+                  local: localCpu,
+                  supportsVariants: !localCpu,
                   fallbackEnabled: true,
                 });
+              } else if (msg.type === "subject") {
+                state.lastSubjectPayload = msg.payload;
+                state.subjectRequests += 1;
+                setTimeout(() => {
+                  if (state.failNextSubject) {
+                    state.failNextSubject = false;
+                    cb({ ok: false, error: "Simulated subject failure." });
+                    return;
+                  }
+                  cb({
+                    ok: true,
+                    subject: "Thursday 3pm client review",
+                    provider: "OpenCode",
+                    model: "big-pickle",
+                    fallback: false,
+                  });
+                }, 60);
               } else {
                 cb({ ok: false, error: "unknown" });
               }
@@ -112,26 +152,48 @@
                     return;
                   }
                   if (msg.type === "draft") {
+                    state.lastDraftPayload = msg.payload;
+                    state.draftRequests.push(msg.payload);
+                    const variant = Number(msg.payload?.variant) || 1;
+                    const text = variant === 2 ? ALT2 : variant === 3 ? ALT3 : DRAFT;
                     setTimeout(() => {
+                      if (state.failNextDraft) {
+                        state.failNextDraft = false;
+                        port.__emit({
+                          t: "error",
+                          message: "Simulated draft failure. Try again.",
+                        });
+                        return;
+                      }
                       port.__emit({ t: "meta", provider: "OpenCode", model: "big-pickle" });
-                      stream(port, DRAFT, 12, () => {
+                      stream(port, text, 12, () => {
                         port.__emit({
                           t: "done",
-                          text: DRAFT,
+                          text,
                           warnings: [],
-                          words: DRAFT.split(/\s+/).filter(Boolean).length,
+                          words: text.split(/\s+/).filter(Boolean).length,
                           stats: { tokPerSec: 132, ttftMs: 180 },
                           provider: "OpenCode",
                           model: "big-pickle",
                           fallback: false,
+                          variant,
                         });
                       });
                     }, 200);
                     return;
                   }
                   if (msg.type === "refine") {
+                    state.lastRefinePayload = msg.payload;
                     const text = msg.payload?.action === "formal" ? FORMAL : msg.payload?.action === "detailed" ? LONG : SHORT;
                     setTimeout(() => {
+                      if (state.failNextRefine) {
+                        state.failNextRefine = false;
+                        port.__emit({
+                          t: "error",
+                          message: "Simulated rewrite failure. Try again.",
+                        });
+                        return;
+                      }
                       stream(port, text, 10, () => {
                         port.__emit({
                           t: "done",
@@ -158,6 +220,7 @@
         body.addEventListener("input", () => send.setAttribute("aria-disabled", "false"));
       })();
     </script>
+    <script src="open-shadow.js"></script>
     <script src="../src/content.js"></script>
   </body>
 </html>

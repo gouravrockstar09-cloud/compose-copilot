@@ -2,7 +2,9 @@
 
 Date: 2026-12-15
 Status: **3.0.1 implemented** — Local GPU provider, GPU setup, three-tier
-fallback, bake-off, tests and security hardening.
+fallback, bake-off, tests and security hardening. The follow-up generic webmail,
+any-host Roundcube and writing-tooling release is planned and tracked in
+[`V31_PLAN.md`](V31_PLAN.md).
 Scope: add local GPU drafting to v2's cloud and Local CPU paths without breaking
 the v2 release.
 
@@ -178,7 +180,8 @@ AIComposePlugin's subject suggestion. No code was copied from these projects.
 
 ## 8. Deferred
 
-- Generic webmail mode for other Roundcube hosts.
+- Generic webmail mode and any-host Roundcube were deferred to v3.1; see
+  [`V31_PLAN.md`](V31_PLAN.md).
 - Non-Ollama local runtimes beyond the existing Custom OpenAI-compatible
   endpoint.
-- Outlook and native clients.
+- Native clients.

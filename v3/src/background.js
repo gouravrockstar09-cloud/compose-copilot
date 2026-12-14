@@ -16,9 +16,10 @@ import {
   buildExpandMessages,
   buildGroundMessages,
   buildRefineMessages,
+  buildSubjectMessages,
   REFINE_INSTRUCTIONS,
 } from "./prompt.js";
-import { ensureSignoff, sanitizeDraft } from "./sanitize.js";
+import { ensureSignoff, sanitizeDraft, sanitizeSubject } from "./sanitize.js";
 import * as openai from "./providers/openai-compatible.js";
 import * as ollama from "./providers/ollama.js";
 import { friendlyError, isNetworkError, ProviderError } from "./providers/errors.js";
@@ -185,6 +186,8 @@ async function streamViaProvider({
   onChunk,
   onFirstToken,
   sessionId,
+  maxTokensOverride = null,
+  numPredictOverride = null,
 }) {
   const def = PROVIDER_DEFS[providerId];
   if (def.kind === "ollama") {
@@ -198,7 +201,7 @@ async function streamViaProvider({
       onChunk,
       onFirstToken,
       numCtx: gpu ? profile.context || LIMITS.gpuNumCtx : LIMITS.cpuNumCtx,
-      numPredict: gpu ? LIMITS.gpuNumPredict : LIMITS.cpuNumPredict,
+      numPredict: numPredictOverride ?? (gpu ? LIMITS.gpuNumPredict : LIMITS.cpuNumPredict),
       think,
       numGpu: gpu ? null : LIMITS.cpuNumGpu,
     });
@@ -211,7 +214,7 @@ async function streamViaProvider({
     signal,
     onChunk,
     onFirstToken,
-    maxTokens: LIMITS.cloudNumPredict,
+    maxTokens: maxTokensOverride ?? LIMITS.cloudNumPredict,
     temperature: LIMITS.temperature,
     topP: LIMITS.topP,
     extraHeaders: goHeaders(providerId, sessionId),
@@ -219,8 +222,12 @@ async function streamViaProvider({
   });
 }
 
-function draftMessagesFor(providerId, payload) {
+function draftMessagesFor(settings, providerId, payload) {
   const cpu = providerId === "ollama";
+  const variant = Math.min(
+    LIMITS.maxVariants,
+    Math.max(1, Number(payload?.variant) || 1)
+  );
   return buildDraftMessages({
     kind: payload.kind,
     subject: payload.subject,
@@ -229,10 +236,13 @@ function draftMessagesFor(providerId, payload) {
     draftSoFar: payload.draftSoFar,
     maxContextTokens: maxContextFor(providerId),
     replyShape: cpu ? "cpu" : "cloud",
+    customInstructions: settings.customInstructions || "",
+    signoff: settings.signoff || "",
+    variant,
   });
 }
 
-function expandMessagesFor(providerId, payload) {
+function expandMessagesFor(settings, providerId, payload) {
   const cpu = providerId === "ollama";
   const ctx = payload.context || {};
   return buildExpandMessages({
@@ -243,26 +253,44 @@ function expandMessagesFor(providerId, payload) {
     draftSoFar: ctx.draftSoFar,
     maxContextTokens: maxContextFor(providerId),
     draft: payload.draft,
+    customInstructions: settings.customInstructions || "",
+    signoff: settings.signoff || "",
   });
 }
 
-function cleanText(raw, payload) {
+function subjectMessagesFor(providerId, payload) {
+  return buildSubjectMessages({
+    kind: payload.kind,
+    subject: payload.subject,
+    messages: payload.messages,
+    intent: payload.intent,
+    draft: payload.draft,
+    maxContextTokens: maxContextFor(providerId),
+  });
+}
+
+function cleanText(raw, payload, signoff = "") {
   const clean = sanitizeDraft(raw, {
     sourceText: sourceText(payload),
     intent: payload?.intent || payload?.context?.intent || "",
     maxWords: LIMITS.maxDraftWords,
   });
   if (!clean.text) throw new Error("The model returned nothing. Try again.");
-  const text = ensureSignoff(clean.text);
+  const text = ensureSignoff(clean.text, signoff);
   return { text, words: wordCount(text), warnings: clean.warnings };
 }
 
+function isFlag(value) {
+  return typeof value === "function" ? Boolean(value()) : Boolean(value);
+}
+
 function fallbackCandidates(settings, failedProvider, err, { clientClosed, timedOut }) {
-  if (!settings.fallbackEnabled || clientClosed) return [];
+  if (!settings.fallbackEnabled || isFlag(clientClosed)) return [];
   const def = PROVIDER_DEFS[failedProvider];
   if (def?.cloud) {
     const network = isNetworkError(err);
-    const timeout = timedOut && err?.name === "AbortError";
+    const timeout =
+      isFlag(timedOut) && (err?.name === "AbortError" || err?.code === "timeout");
     if (!network && !timeout) return [];
     const list = [];
     if (isProfileConfigured("ollamaGpu", settings.profiles.ollamaGpu)) {
@@ -274,7 +302,7 @@ function fallbackCandidates(settings, failedProvider, err, { clientClosed, timed
     return list;
   }
   if (failedProvider === "ollamaGpu") {
-    if (err?.name === "AbortError" && !timedOut) return [];
+    if (err?.name === "AbortError" && !isFlag(timedOut)) return [];
     return isProfileConfigured("ollama", settings.profiles.ollama) ? ["ollama"] : [];
   }
   return [];
@@ -293,7 +321,7 @@ async function produceDraft({
   const profile = activeProfile(settings, providerId);
   validateProfile(providerId, profile);
   post(meta(providerId, profile, fallback));
-  const messages = draftMessagesFor(providerId, payload);
+  const messages = draftMessagesFor(settings, providerId, payload);
   return streamViaProvider({
     providerId,
     profile,
@@ -331,12 +359,35 @@ async function runWithFallback({
         fallback: fallbackUsed,
       });
     }
+    if (mode === "subject") {
+      const def = PROVIDER_DEFS[id];
+      const profile = activeProfile(settings, id);
+      validateProfile(id, profile);
+      const messages = subjectMessagesFor(id, payload);
+      return streamViaProvider({
+        providerId: id,
+        profile,
+        messages,
+        signal: sig,
+        onChunk: () => {},
+        onFirstToken: () => {},
+        sessionId: payload.sessionId,
+        maxTokensOverride:
+          def.kind === "ollama" ? null : LIMITS.subjectCloudNumPredict,
+        numPredictOverride:
+          def.kind === "ollama"
+            ? id === "ollamaGpu"
+              ? LIMITS.subjectGpuNumPredict
+              : LIMITS.subjectCpuNumPredict
+            : null,
+      });
+    }
     const profile = activeProfile(settings, id);
     validateProfile(id, profile);
     post(meta(id, profile, fallbackUsed));
     const detailed = payload.action === "detailed";
     const messages = detailed
-      ? expandMessagesFor(id, payload)
+      ? expandMessagesFor(settings, id, payload)
       : buildRefineMessages({
           draft: payload.draft,
           instruction:
@@ -358,19 +409,19 @@ async function runWithFallback({
     return { result, usedProvider, fallbackUsed };
   } catch (err) {
     const candidates = fallbackCandidates(settings, providerId, err, {
-      clientClosed,
-      timedOut,
+      clientClosed: isFlag(clientClosed),
+      timedOut: isFlag(timedOut),
     });
     if (!candidates.length) throw err;
     let lastErr = err;
     for (const candidate of candidates) {
       const def = PROVIDER_DEFS[candidate];
       post({
-        t: "fallback",
-        provider: def.label,
-        from: PROVIDER_DEFS[providerId]?.label || "",
-        to: def.label,
-      });
+      t: "fallback",
+      provider: def.label,
+      from: PROVIDER_DEFS[providerId]?.label || "",
+      to: def.label,
+    });
       fallbackUsed = true;
       usedProvider = candidate;
       const ctrl = new AbortController();
@@ -432,7 +483,7 @@ async function groundDraft({
     intent: payload.intent,
     maxWords: LIMITS.maxDraftWords,
   });
-  const text = ensureSignoff(clean.text);
+  const text = ensureSignoff(clean.text, settings.signoff || "");
   if (!text || wordCount(text) < Math.max(20, wordCount(draft) * 0.5)) {
     return null;
   }
@@ -459,7 +510,7 @@ async function handleDraft({ settings, payload, signal, post, onFirstToken, clie
     timedOut,
   });
 
-  const first = cleanText(result.text, payload);
+  const first = cleanText(result.text, payload, settings.signoff || "");
   let finalText = first.text;
   let finalWords = first.words;
   let finalWarnings = [...first.warnings];
@@ -488,7 +539,7 @@ async function handleDraft({ settings, payload, signal, post, onFirstToken, clie
         finalWarnings.push("Fact-check pass returned too little; using the first draft.");
       }
     } catch (err) {
-      if (clientClosed) return;
+      if (isFlag(clientClosed)) return;
       finalWarnings.push("Fact-check pass failed; using the first draft.");
     }
   }
@@ -507,6 +558,7 @@ async function handleDraft({ settings, payload, signal, post, onFirstToken, clie
     provider: PROVIDER_DEFS[usedProvider].label,
     model: usedProfile.model,
     fallback: fallbackUsed,
+    variant: Math.min(LIMITS.maxVariants, Math.max(1, Number(payload?.variant) || 1)),
   });
 }
 
@@ -533,11 +585,15 @@ async function handleRefine({
     timedOut,
   });
 
-  const first = cleanText(result.text, {
-    intent: payload.context?.intent || "",
-    messages: payload.context?.messages || [],
-    draftSoFar: payload.draft || "",
-  });
+  const first = cleanText(
+    result.text,
+    {
+      intent: payload.context?.intent || "",
+      messages: payload.context?.messages || [],
+      draftSoFar: payload.draft || "",
+    },
+    settings.signoff || ""
+  );
 
   if (detailed) {
     const originalWords = wordCount(payload.draft);
@@ -586,7 +642,7 @@ async function handleRefine({
           );
         }
       } catch {
-        if (!clientClosed) {
+        if (!isFlag(clientClosed)) {
           finalWarnings.push("Fact-check pass failed; kept the expanded draft.");
         }
       }
@@ -615,6 +671,282 @@ async function handleRefine({
     totalMs: result.totalMs,
     fallback: fallbackUsed,
   });
+}
+
+async function handleSubjectRequest({ settings, payload }) {
+  const providerId = activeProviderId(settings);
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, LIMITS.totalTimeoutMs);
+  try {
+    const { result, usedProvider } = await runWithFallback({
+      settings,
+      providerId,
+      payload,
+      mode: "subject",
+      signal: controller.signal,
+      post: () => {},
+      onFirstToken: null,
+      clientClosed: () => false,
+      timedOut: () => timedOut,
+    });
+    const subject = sanitizeSubject(result.text);
+    if (!subject) throw new Error("The model returned no subject. Try again.");
+    const usedProfile = activeProfile(settings, usedProvider);
+    return {
+      ok: true,
+      subject,
+      provider: PROVIDER_DEFS[usedProvider].label,
+      model: usedProfile.model,
+      fallback: usedProvider !== providerId,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const ROUNDCUBE_SITES_KEY = "cc3_roundcube_sites";
+
+function normalizeOrigin(value) {
+  try {
+    const url = new URL(String(value || "").trim());
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (!url.hostname) return null;
+    return `https://${url.hostname.toLowerCase()}`;
+  } catch {
+    return null;
+  }
+}
+
+function hashString(value) {
+  let hash = 5381;
+  const text = String(value || "");
+  for (let i = 0; i < text.length; i += 1) {
+    hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+function roundcubeScriptIds(origin) {
+  const host = new URL(origin).hostname.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const suffix = `${host}-${hashString(origin)}`;
+  return {
+    main: `cc3-rc-main-${suffix}`,
+    shell: `cc3-rc-shell-${suffix}`,
+  };
+}
+
+async function getStoredRoundcubeSites() {
+  const got = await chrome.storage.local.get(ROUNDCUBE_SITES_KEY);
+  const raw = got?.[ROUNDCUBE_SITES_KEY];
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.map(normalizeOrigin).filter(Boolean))];
+}
+
+async function setStoredRoundcubeSites(sites) {
+  await chrome.storage.local.set({ [ROUNDCUBE_SITES_KEY]: sites });
+}
+
+async function hasOriginPermission(origin) {
+  try {
+    return await chrome.permissions.contains({ origins: [`${origin}/*`] });
+  } catch {
+    return false;
+  }
+}
+
+async function registerRoundcubeSite(origin) {
+  if (!chrome.scripting?.registerContentScripts) {
+    throw new Error("This Chrome version cannot register site adapters.");
+  }
+  const host = new URL(origin).hostname;
+  const ids = roundcubeScriptIds(origin);
+  const matches = [`https://${host}/*_task=mail*`];
+  if (chrome.scripting.getRegisteredContentScripts) {
+    try {
+      const existing = await chrome.scripting.getRegisteredContentScripts({
+        ids: [ids.main, ids.shell],
+      });
+      const main = existing?.find((s) => s.id === ids.main);
+      const shell = existing?.find((s) => s.id === ids.shell);
+      const sameMatch = (s) =>
+        Array.isArray(s?.matches) &&
+        s.matches.length === 1 &&
+        s.matches[0] === matches[0];
+      if (
+        main &&
+        shell &&
+        sameMatch(main) &&
+        sameMatch(shell) &&
+        main.world === "MAIN" &&
+        main.js?.[0] === "src/roundcube-main.js" &&
+        shell.js?.[0] === "src/roundcube.js"
+      ) {
+        return;
+      }
+    } catch {
+      /* fall through to re-register */
+    }
+  }
+  try {
+    await chrome.scripting.unregisterContentScripts({ ids: [ids.main, ids.shell] });
+  } catch {
+    /* no previous registration */
+  }
+  await chrome.scripting.registerContentScripts([
+    {
+      id: ids.main,
+      matches,
+      js: ["src/roundcube-main.js"],
+      runAt: "document_idle",
+      world: "MAIN",
+      allFrames: true,
+      persistAcrossSessions: true,
+    },
+    {
+      id: ids.shell,
+      matches,
+      js: ["src/roundcube.js"],
+      runAt: "document_idle",
+      allFrames: true,
+      persistAcrossSessions: true,
+    },
+  ]);
+}
+
+async function unregisterRoundcubeSite(origin) {
+  if (!chrome.scripting?.unregisterContentScripts) return;
+  const ids = roundcubeScriptIds(origin);
+  try {
+    await chrome.scripting.unregisterContentScripts({ ids: [ids.main, ids.shell] });
+  } catch {
+    /* not registered */
+  }
+}
+
+async function injectRoundcubeIntoTab(tabId) {
+  if (!Number.isInteger(tabId) || !chrome.scripting?.executeScript) return;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      files: ["src/roundcube-main.js"],
+      world: "MAIN",
+    });
+    await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      files: ["src/roundcube.js"],
+    });
+  } catch {
+    /* User can reload the tab if immediate injection is not possible. */
+  }
+}
+
+async function ensureRoundcubeSites() {
+  const sites = await getStoredRoundcubeSites();
+  const kept = [];
+  for (const origin of sites) {
+    if (!(await hasOriginPermission(origin))) continue;
+    try {
+      await registerRoundcubeSite(origin);
+      kept.push(origin);
+    } catch {
+      /* skip sites that cannot be registered on this Chrome */
+    }
+  }
+  if (kept.length !== sites.length) await setStoredRoundcubeSites(kept);
+  return kept;
+}
+
+async function handleSitesAdd({ origin, tabId }) {
+  const clean = normalizeOrigin(origin);
+  if (!clean) {
+    throw new ProviderError("Roundcube requires an https:// webmail site.", { code: "config" });
+  }
+  if (!(await hasOriginPermission(clean))) {
+    throw new ProviderError("Site permission was not granted.", { code: "config" });
+  }
+  const sites = await getStoredRoundcubeSites();
+  if (!sites.includes(clean)) {
+    sites.push(clean);
+    await setStoredRoundcubeSites(sites);
+  }
+  try {
+    await registerRoundcubeSite(clean);
+  } catch (err) {
+    await setStoredRoundcubeSites((await getStoredRoundcubeSites()).filter((x) => x !== clean));
+    throw err;
+  }
+  if (Number.isInteger(tabId)) await injectRoundcubeIntoTab(tabId);
+  return { ok: true, origin: clean, roundcubeSites: await getStoredRoundcubeSites() };
+}
+
+async function handleSitesRemove({ origin }) {
+  const clean = normalizeOrigin(origin);
+  if (!clean) {
+    throw new ProviderError("Invalid site origin.", { code: "config" });
+  }
+  await unregisterRoundcubeSite(clean);
+  const sites = (await getStoredRoundcubeSites()).filter((x) => x !== clean);
+  await setStoredRoundcubeSites(sites);
+  try {
+    await chrome.permissions.remove({ origins: [`${clean}/*`] });
+  } catch {
+    /* permission may already be gone */
+  }
+  return { ok: true, origin: clean, roundcubeSites: sites };
+}
+
+async function buildDiagnostics(settings, { checkOllama = false } = {}) {
+  const providerId = activeProviderId(settings);
+  const def = PROVIDER_DEFS[providerId];
+  const profile = activeProfile(settings, providerId);
+  const sites = await getStoredRoundcubeSites();
+  const report = {
+    version: chrome.runtime.getManifest?.().version || "",
+    provider: def.label,
+    providerId,
+    mode: def.cloud ? "cloud" : "local",
+    model: profile.model || "",
+    fallbackEnabled: Boolean(settings.fallbackEnabled),
+    groundDrafts: Boolean(settings.groundDrafts),
+    customInstructionsSet: Boolean(String(settings.customInstructions || "").trim()),
+    signoffSet: Boolean(String(settings.signoff || "").trim()),
+    roundcubeSiteCount: sites.length,
+    ollama: null,
+  };
+  if (checkOllama) {
+    const baseUrl =
+      settings.profiles?.ollamaGpu?.baseUrl ||
+      settings.profiles?.ollama?.baseUrl ||
+      PROVIDER_DEFS.ollamaGpu.baseUrl;
+    try {
+      const models = await ollama.listModels({
+        baseUrl,
+        signal: AbortSignal.timeout(3000),
+      });
+      let loaded = [];
+      try {
+        const running = await ollama.ps({
+          baseUrl,
+          signal: AbortSignal.timeout(3000),
+        });
+        loaded = running.map((m) => ({
+          name: m.name,
+          percent: m.percent,
+          context: m.context,
+        }));
+      } catch {
+        loaded = [];
+      }
+      report.ollama = { reachable: true, modelCount: models.length, loaded };
+    } catch {
+      report.ollama = { reachable: false, modelCount: 0, loaded: [] };
+    }
+  }
+  return report;
 }
 
 async function handleWarmup({ settings, payload, signal, post }) {
@@ -659,15 +991,15 @@ function timedRequest(ms) {
 }
 
 chrome.runtime.onInstalled.addListener((details) => {
+  ensureRoundcubeSites().catch(() => {});
   if (details.reason === "install") {
     const opened = chrome.runtime.openOptionsPage?.();
     opened?.catch?.(() => {});
   }
 });
 
-chrome.action?.onClicked.addListener(() => {
-  const opened = chrome.runtime.openOptionsPage?.();
-  opened?.catch?.(() => {});
+chrome.runtime.onStartup?.addListener(() => {
+  ensureRoundcubeSites().catch(() => {});
 });
 
 function trustedSender(sender) {
@@ -681,6 +1013,84 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const settings = await loadSettings();
       sendResponse(publicStatus(settings));
     })().catch((err) => sendResponse({ error: err?.message || "Status failed." }));
+    return true;
+  }
+
+  if (msg?.type === "sitesList") {
+    (async () => {
+      const sites = await ensureRoundcubeSites();
+      sendResponse({
+        ok: true,
+        roundcubeSites: sites,
+        builtIn: { gmail: true, roundcube: true },
+      });
+    })().catch((err) =>
+      sendResponse({ ok: false, error: friendlyError(err, "Sites") })
+    );
+    return true;
+  }
+
+  if (msg?.type === "sitesAddRoundcube") {
+    (async () => {
+      const res = await handleSitesAdd({
+        origin: msg.origin,
+        tabId: msg.tabId,
+      });
+      sendResponse(res);
+    })().catch((err) => sendResponse({ ok: false, error: err?.message || "Could not add site." }));
+    return true;
+  }
+
+  if (msg?.type === "sitesRemoveRoundcube") {
+    (async () => {
+      const res = await handleSitesRemove({ origin: msg.origin });
+      sendResponse(res);
+    })().catch((err) => sendResponse({ ok: false, error: err?.message || "Could not remove site." }));
+    return true;
+  }
+
+  if (msg?.type === "subject") {
+    (async () => {
+      let settings = null;
+      try {
+        settings = await loadSettings();
+        if (!isConfigured(settings)) {
+          sendResponse({
+            ok: false,
+            setup: true,
+            error: "Set up Compose Copilot first: add a provider, key and model.",
+          });
+          return;
+        }
+        const res = await handleSubjectRequest({
+          settings,
+          payload: msg.payload || {},
+        });
+        sendResponse(res);
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          setup: err?.code === "config",
+          error: friendlyError(
+            err,
+            settings ? PROVIDER_DEFS[activeProviderId(settings)]?.label : "Provider"
+          ),
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.type === "diagnostics") {
+    (async () => {
+      const settings = await loadSettings();
+      const report = await buildDiagnostics(settings, {
+        checkOllama: Boolean(msg.checkOllama),
+      });
+      sendResponse({ ok: true, report });
+    })().catch((err) =>
+      sendResponse({ ok: false, error: err?.message || "Diagnostics failed." })
+    );
     return true;
   }
 
@@ -865,8 +1275,8 @@ chrome.runtime.onConnect.addListener((port) => {
           signal,
           post,
           onFirstToken,
-          clientClosed,
-          timedOut,
+          clientClosed: () => clientClosed,
+          timedOut: () => timedOut,
         });
         return;
       }
@@ -878,8 +1288,8 @@ chrome.runtime.onConnect.addListener((port) => {
           signal,
           post,
           onFirstToken,
-          clientClosed,
-          timedOut,
+          clientClosed: () => clientClosed,
+          timedOut: () => timedOut,
         });
         return;
       }

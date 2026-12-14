@@ -88,6 +88,34 @@ export const REFINE_INSTRUCTIONS = {
  * }} input
  * @returns {Array<{role:string,content:string}>}
  */
+function stylePreferences(input) {
+  const blocks = [];
+  const custom = String(input?.customInstructions || "")
+    .trim()
+    .slice(0, LIMITS.customInstructionsMax);
+  const signoff = String(input?.signoff || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, LIMITS.signoffMax);
+  if (custom) {
+    blocks.push(
+      `ACCOUNT OWNER STYLE PREFERENCES (follow for tone, role and length unless they conflict with the facts and no-invention rules above):\n${custom}`
+    );
+  }
+  if (signoff) {
+    blocks.push(
+      `PREFERRED SIGN-OFF: end the email with exactly "${signoff}" instead of "Best,".`
+    );
+  }
+  const variant = Number(input?.variant) || 1;
+  if (variant > 1) {
+    blocks.push(
+      `VARIANT ${variant}: Write an alternative version of the email with different wording and structure. Keep every fact, date, name, commitment and request the same. Use a similar tone and approximate length. Add nothing new.`
+    );
+  }
+  return blocks;
+}
+
 export function buildDraftMessages(input) {
   const intent = String(input?.intent || "").trim();
   if (!intent) throw new Error("intent is required");
@@ -120,8 +148,13 @@ export function buildDraftMessages(input) {
     parts.push(CPU_REPLY_SHAPE);
   }
 
+  const prefs = stylePreferences(input);
+  const system = prefs.length
+    ? `${DRAFT_SYSTEM}\n\n${prefs.join("\n\n")}`
+    : DRAFT_SYSTEM;
+
   return [
-    { role: "system", content: DRAFT_SYSTEM },
+    { role: "system", content: system },
     { role: "user", content: parts.join("\n\n") },
   ];
 }
@@ -137,7 +170,11 @@ DRAFT:
 export function buildGroundMessages(input) {
   const draft = String(input?.draft || "").trim();
   if (!draft) throw new Error("draft is required");
-  const base = buildDraftMessages(input);
+  const base = buildDraftMessages({
+    ...input,
+    customInstructions: "",
+    variant: 1,
+  });
   return [
     base[0],
     {
@@ -176,6 +213,42 @@ export function buildRefineMessages({ draft, instruction } = {}) {
   return [
     { role: "system", content: REFINE_SYSTEM },
     { role: "user", content: `Passage:\n<<<\n${text}\n>>>\n\nInstruction: ${ins}` },
+  ];
+}
+
+const SUBJECT_SYSTEM = `You write concise email subject lines. Output only the subject line.
+
+Rules:
+- 2-8 words, same language as the draft or thread.
+- Specific and factual: use only facts in the thread, intent or draft.
+- No quotes, no "Subject:" prefix, no trailing period, no markdown, no newlines.
+- Do not add "Re:" or "Fwd:" unless it is already part of the subject context.
+- Never invent names, dates, numbers or commitments.`;
+
+export function buildSubjectMessages(input) {
+  const kind = input?.kind === "reply" ? "reply" : "new";
+  const maxTokens = input?.maxContextTokens ?? LIMITS.cloudMaxContextTokens;
+  const subject = String(input?.subject || "").trim();
+  const intent = String(input?.intent || "").trim();
+  const draft = String(input?.draft || "").trim();
+  const messages = Array.isArray(input?.messages) ? input.messages : [];
+  if (!subject && !intent && !draft && !messages.length) {
+    throw new Error("intent, thread or draft is required");
+  }
+  const parts = [];
+  if (subject) parts.push(`EXISTING SUBJECT:\n${subject}`);
+  if (kind === "reply" && messages.length) {
+    const { messages: kept, truncated } = truncateMessages(messages, maxTokens);
+    const marker = truncated ? "[... older messages truncated ...]\n\n" : "";
+    parts.push(
+      `THREAD (chronological; the last message is the latest):\n\n${marker}${formatThread(kept)}`
+    );
+  }
+  if (draft) parts.push(`DRAFT:\n${draft.slice(0, 4000)}`);
+  if (intent) parts.push(`INTENT:\n${intent}`);
+  return [
+    { role: "system", content: SUBJECT_SYSTEM },
+    { role: "user", content: parts.join("\n\n") },
   ];
 }
 

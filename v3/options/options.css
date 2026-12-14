@@ -325,6 +325,63 @@ code {
   font-size: 12px;
 }
 
+.field textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.45;
+}
+
+.field textarea:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+
+.field-meta {
+  margin: -8px 0 10px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.style-note {
+  margin: 2px 0 0;
+}
+
+.site-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.site-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 12.5px;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.backup-actions .btn {
+  width: auto;
+}
+
 details.advanced {
   margin: 6px 0 2px;
   color: var(--muted);

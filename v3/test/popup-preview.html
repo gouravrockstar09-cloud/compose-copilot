@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compose Copilot — Popup preview</title>
+    <link rel="stylesheet" href="../popup/popup.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true">✦</span>
+        <span>Compose Copilot</span>
+        <span id="version" class="version">v3</span>
+      </div>
+      <div id="provider" class="provider">Loading…</div>
+    </header>
+
+    <main>
+      <div class="site-row">
+        <span class="label">Current site</span>
+        <span id="site" class="site">—</span>
+      </div>
+
+      <button id="generic-btn" class="btn primary" type="button">
+        Draft on this page
+      </button>
+      <p id="generic-note" class="note"></p>
+
+      <button id="roundcube-btn" class="btn" type="button" hidden>
+        Enable Roundcube on this site
+      </button>
+      <p id="roundcube-note" class="note"></p>
+
+      <hr />
+
+      <button id="setup-btn" class="btn ghost" type="button">Open Setup</button>
+    </main>
+
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+
+    <script>
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const activeUrl = params.get("url") || "https://mail.example.org/?_task=mail";
+        const sites = params.has("enabled") ? ["https://mail.example.org"] : [];
+        const granted = new Set(sites.map((s) => `${s}/*`));
+        window.__popupTest = { activeUrl, sites, granted, injected: [], requested: [] };
+        window.chrome = {
+          runtime: {
+            lastError: null,
+            getManifest: () => ({ version: "3.1.0" }),
+            sendMessage(msg, cb) {
+              if (msg.type === "status") {
+                cb({
+                  provider: "opencode",
+                  providerLabel: "OpenCode",
+                  model: "big-pickle",
+                  configured: true,
+                  cloud: true,
+                  fallbackEnabled: true,
+                });
+              } else if (msg.type === "sitesList") {
+                cb({
+                  ok: true,
+                  roundcubeSites: [...window.__popupTest.sites],
+                  builtIn: { gmail: true, roundcube: true },
+                });
+              } else if (msg.type === "sitesAddRoundcube") {
+                window.__popupTest.sites = [msg.origin];
+                cb({ ok: true, origin: msg.origin, roundcubeSites: [msg.origin] });
+              } else if (msg.type === "sitesRemoveRoundcube") {
+                window.__popupTest.sites = [];
+                cb({ ok: true, origin: msg.origin, roundcubeSites: [] });
+              } else {
+                cb({ ok: false, error: "unknown" });
+              }
+            },
+            openOptionsPage() {
+              window.__popupTest.openedOptions = true;
+            },
+          },
+          tabs: {
+            query: async () => [{ id: 7, url: activeUrl }],
+          },
+          scripting: {
+            executeScript: async (opts) => {
+              window.__popupTest.injected.push(opts);
+              return [];
+            },
+          },
+          permissions: {
+            contains: async ({ origins = [] }) =>
+              origins.every((o) => window.__popupTest.granted.has(o)),
+            request: async ({ origins = [] }) => {
+              window.__popupTest.requested.push(...origins);
+              for (const o of origins) window.__popupTest.granted.add(o);
+              return true;
+            },
+          },
+        };
+      })();
+    </script>
+    <script type="module" src="../popup/popup.js"></script>
+  </body>
+</html>

@@ -1,3 +1,5 @@
+import { LIMITS } from "./config.js";
+
 const PLACEHOLDER_RE = /\[[^\]\n]{1,80}\]|\{\{[^}\n]{1,80}\}\}/g;
 const URL_RE = /\bhttps?:\/\/[^\s)>"']+/gi;
 const ATTACH_CLAIM_RE = /\b(attached|attachment|enclosed)\b/i;
@@ -92,9 +94,44 @@ const SIGNOFF_RE =
  * Local 3-4B models occasionally stop before the sign-off. Append a neutral
  * one rather than sending a draft that ends mid-air.
  */
-export function ensureSignoff(text) {
+export function ensureSignoff(text, signoff = "") {
   const value = String(text || "").trimEnd();
   if (!value) return value;
+  const preferred = String(signoff || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, LIMITS.signoffMax);
+  const normalizedPreferred = preferred.replace(/[,.]$/, "").toLowerCase();
+  if (preferred) {
+    const lastLine = value.split(/\r?\n/).pop()?.trim() || "";
+    if (lastLine.replace(/[,.]$/, "").toLowerCase() === normalizedPreferred) {
+      return value;
+    }
+  }
   if (SIGNOFF_RE.test(value)) return value;
-  return `${value}\n\nBest,`;
+  return `${value}\n\n${preferred || "Best,"}`;
+}
+
+export function sanitizeSubject(raw) {
+  let value = String(raw || "")
+    .replace(/\r?\n+/g, " ")
+    .replace(/^```[a-z0-9_-]*\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+  value = value.replace(/\*\*|__/g, "").trim();
+  value = value.replace(/^(?:subject|subj)\s*:\s*/i, "").trim();
+  value = value.replace(/^(?:re|fwd|fw)\s*:\s*/i, "").trim();
+  value = value.replace(/^["'`\u201c\u2018]+|["'`\u201d\u2019]+$/g, "").trim();
+  value = value.replace(/[ \t]+/g, " ").trim();
+  value = value.replace(/[.\s]+$/g, "").trim();
+  if (!value) return "";
+  const words = value.split(/\s+/).filter(Boolean);
+  if (words.length > LIMITS.subjectMaxWords) {
+    value = words.slice(0, LIMITS.subjectMaxWords).join(" ");
+  }
+  if (value.length > LIMITS.subjectMax) {
+    const cut = value.slice(0, LIMITS.subjectMax);
+    value = (cut.slice(0, cut.lastIndexOf(" ")) || cut).trim();
+  }
+  return value.replace(/[.\s]+$/g, "").trim();
 }

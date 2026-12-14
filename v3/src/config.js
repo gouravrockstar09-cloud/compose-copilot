@@ -126,6 +126,14 @@ export const LIMITS = {
   temperature: 0.3,
   topP: 0.9,
   maxDraftWords: 400,
+  maxVariants: 3,
+  customInstructionsMax: 1500,
+  signoffMax: 60,
+  subjectMax: 100,
+  subjectMaxWords: 12,
+  subjectCloudNumPredict: 128,
+  subjectGpuNumPredict: 512,
+  subjectCpuNumPredict: 128,
   firstTokenTimeoutMs: 90000,
   totalTimeoutMs: 180000,
   testTimeoutMs: 25000,
@@ -143,6 +151,8 @@ export const DEFAULT_SETTINGS = {
   activeProvider: "opencodeGo",
   fallbackEnabled: true,
   groundDrafts: true,
+  customInstructions: "",
+  signoff: "",
   profiles: {
     opencode: {
       baseUrl: PROVIDER_DEFS.opencode.baseUrl,

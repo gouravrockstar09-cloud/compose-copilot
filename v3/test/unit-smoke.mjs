@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
-import { buildDraftMessages } from "../src/prompt.js";
-import { ensureSignoff, sanitizeDraft } from "../src/sanitize.js";
+import {
+  buildDraftMessages,
+  buildExpandMessages,
+  buildGroundMessages,
+  buildSubjectMessages,
+} from "../src/prompt.js";
+import { ensureSignoff, sanitizeDraft, sanitizeSubject } from "../src/sanitize.js";
 import { normalizeModel } from "../src/providers/openai-compatible.js";
-import { defaultThinkFor } from "../src/config.js";
+import { defaultThinkFor, LIMITS, PROVIDER_DEFS } from "../src/config.js";
+import {
+  exportSettings,
+  importSettings,
+  publicStatus,
+} from "../src/settings.js";
 
 const messages = buildDraftMessages({
   kind: "reply",
@@ -17,6 +27,81 @@ const user = messages[1].content;
 assert.match(user, /REPLY SHAPE:/);
 assert.match(user, /Friday the 18th/);
 
+// v3.1: custom instructions and sign-off.
+const baseDraft = buildDraftMessages({
+  kind: "reply",
+  messages: [{ from: "Priya", text: "Confirm Friday?" }],
+  intent: "Confirm Friday.",
+});
+assert.doesNotMatch(baseDraft[0].content, /STYLE PREFERENCES/);
+assert.doesNotMatch(baseDraft[0].content, /PREFERRED SIGN-OFF/);
+assert.doesNotMatch(baseDraft[0].content, /VARIANT/);
+
+const customDraft = buildDraftMessages({
+  kind: "reply",
+  messages: [{ from: "Priya", text: "Confirm Friday?" }],
+  intent: "Confirm Friday.",
+  customInstructions: "Keep replies under 80 words and never promise discounts.",
+  signoff: "Cheers,",
+});
+assert.match(customDraft[0].content, /ACCOUNT OWNER STYLE PREFERENCES/);
+assert.match(customDraft[0].content, /never promise discounts/);
+assert.match(customDraft[0].content, /PREFERRED SIGN-OFF:.*Cheers,/);
+assert.equal(customDraft[1].content, baseDraft[1].content);
+assert.ok(
+  customDraft[0].content.indexOf("No subject line") <
+    customDraft[0].content.indexOf("ACCOUNT OWNER STYLE PREFERENCES"),
+  "custom instructions stay lower priority than drafting rules"
+);
+
+const variantDraft = buildDraftMessages({
+  kind: "new",
+  messages: [],
+  intent: "Say hello.",
+  variant: 2,
+});
+assert.match(variantDraft[0].content, /VARIANT 2:/);
+assert.doesNotMatch(
+  buildDraftMessages({ kind: "new", messages: [], intent: "Say hello.", variant: 1 })[0]
+    .content,
+  /VARIANT/
+);
+
+const expanded = buildExpandMessages({
+  kind: "reply",
+  messages: [{ from: "Priya", text: "Confirm Friday?" }],
+  intent: "Confirm Friday.",
+  draft: "Friday works. Thanks!",
+  customInstructions: "Use a warm tone.",
+  signoff: "Warm regards,",
+});
+assert.match(expanded[0].content, /Use a warm tone/);
+assert.match(expanded[0].content, /PREFERRED SIGN-OFF:.*Warm regards,/);
+
+const grounded = buildGroundMessages({
+  kind: "reply",
+  messages: [{ from: "Priya", text: "Confirm Friday?" }],
+  intent: "Confirm Friday.",
+  draft: "Friday works. Best,",
+  customInstructions: "Use a warm tone.",
+  variant: 2,
+});
+assert.doesNotMatch(grounded[0].content, /Use a warm tone/);
+assert.doesNotMatch(grounded[0].content, /VARIANT/);
+assert.match(grounded[1].content, /EDITOR PASS/);
+
+// v3.1: subject prompt.
+const subjectPrompt = buildSubjectMessages({
+  kind: "new",
+  intent: "Plan the Q3 deck review with Priya.",
+  draft: "Hi Priya, can we review the Q3 deck?",
+  maxContextTokens: 8000,
+});
+assert.match(subjectPrompt[0].content, /subject line/i);
+assert.match(subjectPrompt[1].content, /Q3 deck review/);
+assert.match(subjectPrompt[1].content, /DRAFT:/);
+
+// Signoff handling.
 const cleaned = sanitizeDraft(
   "**Hi Priya,**\n\n- Reel is final\n- Deck is in review\n\nBest,",
   { sourceText: "reel deck", intent: "reply" }
@@ -36,6 +121,157 @@ assert.equal(
   ensureSignoff("Hi Priya,\n\nDone.\n\nBest,"),
   "Hi Priya,\n\nDone.\n\nBest,"
 );
+assert.equal(
+  ensureSignoff("Hi Priya,\n\nDone.", "Cheers,"),
+  "Hi Priya,\n\nDone.\n\nCheers,"
+);
+assert.equal(
+  ensureSignoff("Hi Priya,\n\nDone.\n\nCheers,", "Cheers,"),
+  "Hi Priya,\n\nDone.\n\nCheers,"
+);
+assert.equal(
+  ensureSignoff("Hi Priya,\n\nDone.\n\nKind regards,", "Cheers,"),
+  "Hi Priya,\n\nDone.\n\nKind regards,"
+);
+assert.equal(
+  ensureSignoff("Done.", " " + "x".repeat(80)).split("\n\n").pop().length,
+  LIMITS.signoffMax
+);
+
+// Subject sanitizer.
+assert.equal(sanitizeSubject('Subject: "Q3 deck review."'), "Q3 deck review");
+assert.equal(sanitizeSubject("**Re: Deck**\n\nfor Q3"), "Deck for Q3");
+assert.equal(
+  sanitizeSubject("one two three four five six seven eight nine ten eleven twelve thirteen fourteen"),
+  "one two three four five six seven eight nine ten eleven twelve"
+);
+assert.equal(sanitizeSubject("Subject:   "), "");
+assert.ok(sanitizeSubject("x".repeat(200)).length <= LIMITS.subjectMax);
+
+// Export/import settings never expose or overwrite keys.
+const fakeKey = "oc_sk_" + "b".repeat(24);
+const fakeOrKey = "sk-or-v1-" + "c".repeat(24);
+const current = {
+  version: 2,
+  activeProvider: "opencode",
+  fallbackEnabled: true,
+  groundDrafts: true,
+  customInstructions: "Keep replies short.",
+  signoff: "Best,",
+  profiles: {
+    opencode: {
+      baseUrl: "https://opencode.ai/inference/openai/v1",
+      apiKey: fakeKey,
+      model: "big-pickle",
+    },
+    opencodeGo: {
+      baseUrl: "https://opencode.ai/inference/go/openai/v1",
+      apiKey: "",
+      model: "hy4-flash",
+    },
+    openrouter: {
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiKey: fakeOrKey,
+      model: "",
+    },
+    custom: { baseUrl: "", apiKey: "", model: "" },
+    ollamaGpu: {
+      baseUrl: "http://127.0.0.1:11434",
+      model: "gemma4:12b-it-qat",
+      context: 65536,
+      think: "auto",
+    },
+    ollama: { baseUrl: "http://127.0.0.1:11434", model: "gemma3:4b" },
+  },
+};
+const exported = exportSettings(current);
+const exportedText = JSON.stringify(exported);
+assert.equal(exportedText.includes(fakeKey), false);
+assert.equal(exportedText.includes(fakeOrKey), false);
+assert.equal("apiKey" in exported.profiles.opencode, false);
+assert.equal("apiKey" in exported.profiles.ollamaGpu, false);
+assert.equal(exported.profiles.opencode.model, "big-pickle");
+assert.equal(exported.customInstructions, "Keep replies short.");
+
+const imported = importSettings(current, {
+  activeProvider: "opencodeGo",
+  fallbackEnabled: false,
+  groundDrafts: false,
+  customInstructions: "  Use a warmer tone.  ",
+  signoff: "Cheers,\nTeam",
+  profiles: {
+    opencode: {
+      model: "new-model",
+      baseUrl: "https://opencode.ai/inference/openai/v1",
+      apiKey: "oc_sk_should_be_ignored",
+    },
+    ollamaGpu: { context: 32768, think: "off", model: "gpt-oss:20b" },
+  },
+});
+assert.equal(imported.activeProvider, "opencodeGo");
+assert.equal(imported.fallbackEnabled, false);
+assert.equal(imported.groundDrafts, false);
+assert.equal(imported.customInstructions, "Use a warmer tone.");
+assert.equal(imported.signoff, "Cheers, Team");
+assert.equal(imported.profiles.opencode.model, "new-model");
+assert.equal(imported.profiles.opencode.apiKey, fakeKey);
+assert.equal(imported.profiles.openrouter.apiKey, fakeOrKey);
+assert.equal(imported.profiles.ollamaGpu.context, 32768);
+assert.equal(imported.profiles.ollamaGpu.think, "off");
+assert.equal(current.profiles.opencode.model, "big-pickle");
+
+assert.throws(() => importSettings(current, null), /JSON settings object/);
+assert.throws(() => importSettings(current, []), /JSON settings object/);
+assert.throws(
+  () => importSettings(current, { activeProvider: "nope" }),
+  /Unknown active provider/
+);
+assert.throws(
+  () => importSettings(current, { profiles: [] }),
+  /profiles must be an object/
+);
+assert.throws(
+  () =>
+    importSettings(current, {
+      profiles: { opencode: { baseUrl: "http://example.com/v1" } },
+    }),
+  /HTTPS or localhost/
+);
+assert.throws(
+  () =>
+    importSettings(current, {
+      profiles: { ollamaGpu: { baseUrl: "https://example.com" } },
+    }),
+  /localhost|127\.0\.0\.1/
+);
+assert.throws(
+  () => importSettings(current, { fallbackEnabled: "yes" }),
+  /true or false/
+);
+
+// Cap lengths on import.
+const capped = importSettings(current, {
+  customInstructions: "a".repeat(2000),
+  signoff: "s".repeat(100),
+});
+assert.equal(capped.customInstructions.length, LIMITS.customInstructionsMax);
+assert.equal(capped.signoff.length, LIMITS.signoffMax);
+
+// Status flags.
+const cloudStatus = publicStatus(current);
+assert.equal(cloudStatus.cloud, true);
+assert.equal(cloudStatus.local, false);
+assert.equal(cloudStatus.supportsVariants, true);
+assert.equal(cloudStatus.customInstructions, true);
+assert.equal(cloudStatus.signoffSet, true);
+const cpuStatus = publicStatus({ ...current, activeProvider: "ollama" });
+assert.equal(cpuStatus.local, true);
+assert.equal(cpuStatus.cloud, false);
+assert.equal(cpuStatus.supportsVariants, false);
+const gpuStatus = publicStatus({ ...current, activeProvider: "ollamaGpu" });
+assert.equal(gpuStatus.local, true);
+assert.equal(gpuStatus.supportsVariants, true);
+assert.ok(PROVIDER_DEFS.custom);
 
 const model = normalizeModel({
   id: "x",

@@ -47,7 +47,7 @@ foreach ($name in @(
   Copy-Item -LiteralPath $src -Destination (Join-Path $releaseDir $name)
 }
 
-foreach ($name in @("src", "options", "icons", "setup")) {
+foreach ($name in @("src", "options", "icons", "setup", "popup")) {
   $src = Join-Path $root $name
   Assert-Exists $src $name
   Copy-Item -LiteralPath $src -Destination (Join-Path $releaseDir $name) -Recurse
@@ -56,6 +56,9 @@ foreach ($name in @("src", "options", "icons", "setup")) {
 $refs = New-Object System.Collections.Generic.List[string]
 $refs.Add([string]$manifest.background.service_worker)
 $refs.Add([string]$manifest.options_ui.page)
+if ($manifest.action -and $manifest.action.default_popup) {
+  $refs.Add([string]$manifest.action.default_popup)
+}
 foreach ($prop in $manifest.icons.PSObject.Properties) {
   $refs.Add([string]$prop.Value)
 }

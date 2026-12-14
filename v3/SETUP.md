@@ -1,6 +1,6 @@
 # Compose Copilot v3 — setup
 
-Release **3.0.1**. For the short laptop path, use
+Release **3.1.0**. For the short laptop path, use
 [`START-HERE.md`](START-HERE.md); this file has the full details.
 
 v3 is a drop-in upgrade for v2: it uses the same pinned extension ID and the same
@@ -18,7 +18,8 @@ two sparkle buttons.
    root. If you are upgrading from v2, replace the contents of your existing v2
    folder with the v3 release and click **Reload** instead.
 5. Setup should open automatically. If not, click the Compose Copilot toolbar
-   icon, or open **Extension options** from `chrome://extensions`.
+   icon and choose **Open Setup** in the popup, or open **Extension options**
+   from `chrome://extensions`.
 
 The manifest pins the extension ID, so local settings survive reloads and
 in-place rebuilds. Keep the extension folder at a stable path; removing the
@@ -185,15 +186,39 @@ local servers such as LM Studio.
 
 The draft is never sent automatically.
 
-## 5. Privacy
+## 5. Writing style, variants and subject
+
+- Open Setup -> **Writing style** to add **Custom instructions** (up to 1,500
+  characters) and a separate **Preferred sign-off** (up to 60 characters).
+  Click **Save & use** / **Save changes**. The cloud note in that card appears
+  only when the active provider is cloud; Local GPU and Local CPU show a neutral
+  local line and never send instructions off the machine.
+- **More options** in the panel generates two alternatives (Option 1/2/3) on
+  demand when a draft is ready. It works on cloud and Local GPU and is disabled
+  with a tooltip on Local CPU.
+- The **Subject** chip appears only when the compose has a blank subject field
+  on a new message. Click **Suggest subject**, then **Insert subject**; nothing
+  is auto-inserted or filled into a reply subject.
+- Keyboard: Enter in the intent box generates; Esc stops an in-flight request or
+  closes the panel; Alt+Enter inserts the active draft when Insert is available.
+  **Retry** appears after a failed draft, subject, variant or rewrite.
+
+## 6. Privacy
 
 - Keys and settings are stored in `chrome.storage.local` for this Chrome profile.
 - They are not synced and never written to logs.
-- Cloud providers receive the thread, your intent and the draft when you click
-  Generate. Local GPU and Local CPU keep the thread on the machine.
+- Cloud providers receive the thread, your intent, the draft, and any active
+  custom instructions / preferred sign-off when you click Generate, Suggest
+  subject, More options or a refinement chip. Local GPU and Local CPU keep them
+  on the machine.
+- **Export settings** in Setup downloads a JSON backup without any API keys.
+  **Import settings** accepts settings only and never changes existing keys.
+  **Copy diagnostics** contains no keys, mail text or custom-instruction text.
+- Generic webmail mode is injected only when you click **Draft on this page** in
+  the toolbar popup, and reads only the compose box and bounded thread regions.
 - No analytics, no remote code, no auto-send.
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -211,12 +236,23 @@ The draft is never sent automatically.
 | Ollama refuses the extension | Set `OLLAMA_ORIGINS=chrome-extension://lecbibepcmemppkkndglbcbifnfmlglj` and restart Ollama. |
 | CPU draft is slow | It is the last-resort fallback. Use cloud or Local GPU for important or long threads. |
 | Gmail shows two sparkles | v1 and v3 are both loaded; disable one in `chrome://extensions`. |
+| "Compose box not found" in generic mode | Open a reply or new message, then click the toolbar icon -> **Draft on this page** again. |
+| Enable Roundcube button missing | It appears only on HTTPS pages that are not built-in Roundcube hosts. Reload the tab after enabling. |
+| Panel buttons look unresponsive | Reload the extension in `chrome://extensions`; after an extension update, refresh already-open webmail tabs. |
 
-## 7. Roundcube webmail
+## 8. Roundcube webmail and generic webmail
 
 The Roundcube adapter is built in for Roundcube 1.6 Elastic compose pages on
 academic `.ac.in` hosts (`https://*.ac.in/*`). It activates only when the
 compose DOM is present.
+
+**Any other HTTPS Roundcube host:** open the webmail page, click the Compose
+Copilot toolbar icon, click **Enable Roundcube on this site**, and approve the
+site permission prompt. The adapter is registered for that exact HTTPS origin
+(`https://<host>/*_task=mail*`) and injected into the current tab immediately.
+Click **Disable Roundcube on this site** in the popup, or **Remove** in Setup's
+Sites card, to unregister it and revoke permission. The existing panel remains
+until the tab reloads.
 
 Log in normally, open a reply or new compose, and click the sparkle. On a reply,
 the adapter reads the nested quoted thread and sends the earlier thread plus the
@@ -227,13 +263,21 @@ are both supported.
 
 Cloud processing is used when the active provider is cloud; use Local GPU or
 Local CPU if the thread must stay on the machine. Nothing is sent until you
-click Generate.
+click Generate. If the compose quote does not contain the previous mail, the
+adapter falls back to the quoted message and shows a warning.
 
-If the compose quote does not contain the previous mail, the adapter falls back
-to the quoted message and shows a warning. It does not search other folders by
-subject, so it won't pull in unrelated mail.
+**Generic webmail:** on other webmail sites, click the toolbar icon and choose
+**Draft on this page**. The adapter detects the compose box (textarea or
+contenteditable, including common Outlook Web, Proton, Fastmail, Zoho and Yahoo
+shapes), reads the thread automatically, and opens the panel. There is no
+text-selection workflow. If no compose box is found, a brief notice tells you to
+open a reply or new message and click Compose Copilot again.
 
-## 8. Package for the laptop
+Generic mode limitations: top frame only; cross-origin iframe editors and
+shadow-DOM/exotic rich editors may not be detected or inserted into; detection is
+best effort. No page-wide scraping is performed.
+
+## 9. Package for the laptop
 
 From the repo root:
 
@@ -243,7 +287,7 @@ powershell -ExecutionPolicy Bypass -File v3/scripts/package.ps1
 
 The script runs the smoke tests and writes a clean release folder plus:
 
-- `v3/dist/compose-copilot-v3-3.0.1.zip`
+- `v3/dist/compose-copilot-v3-3.1.0.zip`
 - `v3/dist/compose-copilot-v3.zip` (stable name)
 - `v3/dist/SHA256SUMS.txt`
 

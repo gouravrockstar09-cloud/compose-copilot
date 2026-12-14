@@ -67,6 +67,13 @@
     .chip{padding:3px 9px;border:0;border-radius:6px;background:var(--chip);font-size:12px}
     .chip:hover{background:var(--chiph)}
     .chip:disabled{opacity:.45;cursor:default}
+    .variants{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+    .variant-tab{padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:transparent;font-size:11.5px;color:var(--mut)}
+    .variant-tab.active{border-color:var(--acc);color:var(--fg);font-weight:600}
+    .variant-tab:disabled{opacity:.45;cursor:default}
+    .subject-row{display:flex;align-items:center;gap:6px;margin-top:6px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;font-size:12px}
+    .subject-label{color:var(--mut);flex:none}
+    .subject-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .grow{flex:1}
     .warn{margin-top:6px;color:var(--warn);font-size:12px}
     .bar{display:flex;align-items:center;gap:6px;margin-top:8px}
@@ -103,10 +110,15 @@
   let generateBtn = null;
   let stopBtn = null;
   let insertBtn = null;
+  let retryBtn = null;
   let badgeEl = null;
   let setupBtn = null;
+  let variantsEl = null;
+  let subjectRowEl = null;
+  let subjectTextEl = null;
   let configured = false;
   let localProfile = false;
+  let supportsVariants = true;
 
   const ui = {
     open: false,
@@ -130,6 +142,16 @@
     previewRaf: 0,
     inserting: false,
     suppressInputUntil: 0,
+    variants: [],
+    activeVariant: 0,
+    variantBusy: false,
+    variantPort: null,
+    variantFinish: null,
+    lastIntent: "",
+    subjectSuggestion: "",
+    subjectLoading: false,
+    retryAction: null,
+    previousFocus: null,
   };
 
   // ---------- DOM helpers ----------
@@ -377,9 +399,16 @@
     closePort(ui.draftPort);
     closePort(ui.warmupPort);
     closePort(ui.refinePort);
+    closePort(ui.variantPort);
     ui.draftPort = null;
     ui.warmupPort = null;
     ui.refinePort = null;
+    ui.variantPort = null;
+    if (ui.variantFinish) {
+      const finish = ui.variantFinish;
+      ui.variantFinish = null;
+      finish({ error: "Stopped." });
+    }
   }
 
   // ---------- Button ----------
@@ -447,20 +476,30 @@
           placeholder="e.g. Yes to Thursday, deck by Wed EOD, ask who owns pricing"></textarea>
         <div class="result" hidden>
           <div class="out" aria-live="polite"></div>
+          <div class="variants" hidden></div>
           <div class="chips" hidden>
             <button class="chip" data-do="shorter" type="button">Shorter</button>
             <button class="chip" data-do="detailed" type="button">Detailed</button>
             <button class="chip" data-do="formal" type="button">Formal</button>
             <button class="chip" data-do="warmer" type="button">Warmer</button>
             <span class="grow"></span>
+            <button class="chip" data-do="subject" type="button" hidden>Subject</button>
+            <button class="chip" data-do="variants" type="button" hidden>More options</button>
             <button class="chip" data-do="regen" type="button">Regenerate</button>
             <button class="chip" data-do="undo" type="button">Undo</button>
             <button class="chip" data-do="copy" type="button">Copy</button>
+          </div>
+          <div class="subject-row" hidden>
+            <span class="subject-label">Subject:</span>
+            <span class="subject-text"></span>
+            <button class="chip" data-do="insert-subject" type="button">Insert subject</button>
+            <button class="chip" data-do="dismiss-subject" type="button">Dismiss</button>
           </div>
           <div class="warn" hidden></div>
         </div>
         <div class="bar">
           <span class="status"></span>
+          <button class="btn" data-do="retry" type="button" hidden>Retry</button>
           <button class="btn" data-role="setup" data-do="settings" type="button" hidden>Setup</button>
           <button class="btn" data-do="insert" type="button" hidden>Insert</button>
           <button class="btn" data-do="stop" type="button" hidden>Stop</button>
@@ -481,8 +520,12 @@
     generateBtn = panelRoot.querySelector('[data-do="generate"]');
     stopBtn = panelRoot.querySelector('[data-do="stop"]');
     insertBtn = panelRoot.querySelector('[data-do="insert"]');
+    retryBtn = panelRoot.querySelector('[data-do="retry"]');
     badgeEl = panelRoot.querySelector(".badge");
     setupBtn = panelRoot.querySelector('[data-role="setup"]');
+    variantsEl = panelRoot.querySelector(".variants");
+    subjectRowEl = panelRoot.querySelector(".subject-row");
+    subjectTextEl = panelRoot.querySelector(".subject-text");
 
     panelRoot.addEventListener(
       "keydown",
@@ -490,7 +533,22 @@
         e.stopPropagation();
         if (e.key === "Escape") {
           e.preventDefault();
-          closePanel();
+          if (
+            ui.state === "generating" ||
+            ui.state === "refining" ||
+            ui.variantBusy
+          ) {
+            stopRequest();
+          } else {
+            closePanel();
+          }
+          return;
+        }
+        if (e.altKey && e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
+          if (canInsertNow()) {
+            e.preventDefault();
+            insertDraft(ui.draft || ui.raw, false);
+          }
           return;
         }
         if (
@@ -564,6 +622,24 @@
       case "copy":
         copyDraft();
         break;
+      case "variants":
+        requestVariants();
+        break;
+      case "subject":
+        requestSubject();
+        break;
+      case "insert-subject":
+        insertSubjectSuggestion();
+        break;
+      case "dismiss-subject":
+        ui.subjectSuggestion = "";
+        renderSubjectRow();
+        updateChips();
+        setStatus("Subject suggestion dismissed.");
+        break;
+      case "retry":
+        runRetry();
+        break;
       case "settings":
         openOptions();
         break;
@@ -606,9 +682,14 @@
       !ui.inserted &&
       (ui.state === "done" || ui.state === "idle" || ui.state === "error");
     const canEdit = Boolean(
-      (ui.inserted || draftReady) && !ui.dirty && ui.state === "done"
+      (ui.inserted || draftReady) &&
+        !ui.dirty &&
+        ui.state === "done" &&
+        !ui.variantBusy
     );
-    const canUndo = Boolean(ui.inserted && !ui.dirty && ui.state === "done");
+    const canUndo = Boolean(
+      ui.inserted && !ui.dirty && ui.state === "done" && !ui.variantBusy
+    );
     chipsEl.querySelector('[data-do="shorter"]').disabled = !canEdit;
     chipsEl.querySelector('[data-do="detailed"]').disabled = !canEdit;
     chipsEl.querySelector('[data-do="formal"]').disabled = !canEdit;
@@ -616,18 +697,368 @@
     chipsEl.querySelector('[data-do="regen"]').disabled = !canEdit;
     chipsEl.querySelector('[data-do="undo"]').disabled = !canUndo;
     chipsEl.querySelector('[data-do="copy"]').disabled = !(ui.raw || ui.draft);
+    const moreBtn = chipsEl.querySelector('[data-do="variants"]');
+    if (moreBtn) {
+      const hasOne = ui.variants.length > 0;
+      const available = canEdit && hasOne && ui.variants.length < 3;
+      if (supportsVariants) {
+        moreBtn.hidden = !available;
+        moreBtn.disabled = ui.variantBusy;
+        moreBtn.title = "Generate two more options";
+      } else {
+        moreBtn.hidden = !(hasOne && ui.variants.length <= 1 && ui.state === "done");
+        moreBtn.disabled = true;
+        moreBtn.title = "Draft variants are not available on Local CPU";
+      }
+    }
+    const subjectBtn = chipsEl.querySelector('[data-do="subject"]');
+    if (subjectBtn) {
+      subjectBtn.hidden = !(
+        Boolean(ui.draft || ui.raw) &&
+        !ui.dirty &&
+        ui.state === "done" &&
+        !ui.variantBusy &&
+        subjectIsBlank()
+      );
+      subjectBtn.disabled = ui.subjectLoading;
+    }
     chipsEl.hidden = !(ui.raw || ui.draft || ui.inserted);
     if (insertBtn) {
       insertBtn.hidden = !draftReady;
       insertBtn.classList.toggle("primary", draftReady);
+    }
+    if (retryBtn) {
+      retryBtn.hidden =
+        !ui.retryAction ||
+        ui.state === "generating" ||
+        ui.state === "refining" ||
+        ui.variantBusy ||
+        ui.subjectLoading;
     }
     if (generateBtn) {
       generateBtn.hidden =
         Boolean(ui.inserted) ||
         ui.state === "generating" ||
         ui.state === "refining" ||
+        ui.variantBusy ||
         draftReady;
       generateBtn.classList.toggle("primary", !draftReady);
+    }
+    renderVariantTabs();
+    renderSubjectRow();
+  }
+
+  function canInsertNow() {
+    return Boolean(
+      ui.open &&
+        (ui.draft || ui.raw) &&
+        !ui.inserted &&
+        !ui.dirty &&
+        ui.state === "done" &&
+        !ui.variantBusy
+    );
+  }
+
+  function setRetry(fn) {
+    ui.retryAction = typeof fn === "function" ? fn : null;
+    if (retryBtn) retryBtn.hidden = !ui.retryAction;
+  }
+
+  function clearRetry() {
+    setRetry(null);
+  }
+
+  function runRetry() {
+    const fn = ui.retryAction;
+    if (!fn) return;
+    clearRetry();
+    fn();
+  }
+
+  function getSubjectInput() {
+    return ui.composeRoot?.querySelector(S.SUBJECT) || null;
+  }
+
+  function subjectIsBlank() {
+    const input = getSubjectInput();
+    return Boolean(
+      input &&
+        !String(input.value || "").trim() &&
+        ui.context?.kind === "new" &&
+        !ui.context?.forward
+    );
+  }
+
+  function renderSubjectRow() {
+    if (!subjectRowEl || !subjectTextEl) return;
+    const input = getSubjectInput();
+    if (!ui.subjectSuggestion || !input || String(input.value || "").trim()) {
+      subjectRowEl.hidden = true;
+      subjectTextEl.textContent = "";
+      return;
+    }
+    subjectTextEl.textContent = ui.subjectSuggestion;
+    subjectRowEl.hidden = false;
+  }
+
+  function renderVariantTabs() {
+    if (!variantsEl) return;
+    const count = ui.variants.filter(Boolean).length;
+    variantsEl.hidden = count <= 1;
+    if (count <= 1) {
+      variantsEl.textContent = "";
+      return;
+    }
+    variantsEl.textContent = "";
+    for (let i = 0; i < ui.variants.length; i += 1) {
+      if (!ui.variants[i]) continue;
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = `variant-tab${i === ui.activeVariant ? " active" : ""}`;
+      tab.textContent = `Option ${i + 1}`;
+      tab.disabled = ui.variantBusy || ui.state === "refining";
+      tab.addEventListener("click", () => selectVariant(i));
+      variantsEl.appendChild(tab);
+    }
+  }
+
+  function selectVariant(index) {
+    if (ui.variantBusy || ui.dirty || ui.state !== "done") return;
+    const variant = ui.variants[index];
+    if (!variant) return;
+    ui.activeVariant = index;
+    ui.raw = variant.text;
+    ui.draft = variant.text;
+    ui.warnings = [...(variant.warnings || [])];
+    ui.stats = variant.stats || null;
+    if (variant.provider) {
+      setBadge(variant.provider, variant.model, Boolean(variant.fallback));
+    }
+    showPreview(variant.text);
+    setWarn(ui.warnings);
+    if (ui.inserted) {
+      if (replaceInserted(variant.text)) {
+        setStatus(`Showing option ${index + 1}.`);
+      } else {
+        setStatus("Couldn't switch the inserted draft. Undo and insert again.", true);
+      }
+    } else {
+      setStatus(`Option ${index + 1} selected — review, then click Insert.`);
+    }
+    updateChips();
+  }
+
+  function requestSubject() {
+    if (ui.subjectLoading) return;
+    if (!configured) {
+      setStatus("Set up Compose Copilot first.", true);
+      openOptions();
+      return;
+    }
+    const input = getSubjectInput();
+    if (!input || String(input.value || "").trim()) return;
+    if (!(ui.draft || ui.raw)) return;
+    const intent = ui.lastIntent || intentEl.value.trim();
+    if (!intent && !(ui.context?.messages?.length)) {
+      intentEl.focus();
+      setStatus("Type what you want to say first.", true);
+      return;
+    }
+    ui.subjectLoading = true;
+    setRetry(() => requestSubject());
+    setStatus("Suggesting subject…");
+    updateChips();
+    try {
+      chrome.runtime.sendMessage(
+        {
+          type: "subject",
+          payload: {
+            kind: ui.context.kind,
+            subject: ui.context.subject,
+            messages: ui.context.messages,
+            intent,
+            draft: ui.draft || ui.raw,
+          },
+        },
+        (res) => {
+          ui.subjectLoading = false;
+          if (!ui.open) return;
+          if (chrome.runtime.lastError || !res) {
+            setStatus(
+              chrome.runtime.lastError?.message || "Could not suggest a subject.",
+              true
+            );
+            updateChips();
+            return;
+          }
+          if (!res.ok) {
+            if (res.setup) {
+              configured = false;
+              if (setupBtn) setupBtn.hidden = false;
+              if (generateBtn) generateBtn.disabled = true;
+            }
+            setStatus(res.error || "Could not suggest a subject.", true);
+            updateChips();
+            return;
+          }
+          const current = getSubjectInput();
+          if (!current || String(current.value || "").trim()) {
+            clearRetry();
+            updateChips();
+            return;
+          }
+          ui.subjectSuggestion = res.subject || "";
+          clearRetry();
+          if (res.provider) setBadge(res.provider, res.model, Boolean(res.fallback));
+          renderSubjectRow();
+          setStatus("Subject suggested — click Insert subject.");
+          updateChips();
+        }
+      );
+    } catch (err) {
+      ui.subjectLoading = false;
+      setStatus(err?.message || "Could not suggest a subject.", true);
+      updateChips();
+    }
+  }
+
+  function insertSubjectSuggestion() {
+    const input = getSubjectInput();
+    if (!input || !ui.subjectSuggestion) return;
+    input.value = ui.subjectSuggestion;
+    try {
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    } catch {
+      /* ignore */
+    }
+    ui.subjectSuggestion = "";
+    renderSubjectRow();
+    updateChips();
+    setStatus("Subject inserted.");
+    input.focus?.();
+  }
+
+  function requestVariant(index, intent) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        ui.variantFinish = null;
+        ui.variantPort = null;
+        resolve(value);
+      };
+      ui.variantFinish = finish;
+      let port = null;
+      try {
+        port = makePort(
+          {
+            type: "draft",
+            payload: { ...payloadForDraft(intent), variant: index + 1 },
+          },
+          (m) => {
+            if (m.t === "meta") {
+              if (m.provider) setBadge(m.provider, m.model, m.fallback);
+            } else if (m.t === "fallback") {
+              setStatus(
+                `${m.from || "Cloud"} unavailable — using ${m.to || m.provider || "local fallback"}…`
+              );
+            } else if (m.t === "done") {
+              const variantText = stripSignature(String(m.text || ""), ui.target).trim();
+              if (!variantText) {
+                finish({ error: "The model returned nothing. Try again." });
+                return;
+              }
+              finish({
+                variant: {
+                  text: variantText,
+                  warnings: m.warnings || [],
+                  stats: m.stats || null,
+                  provider: m.provider || "",
+                  model: m.model || "",
+                  fallback: Boolean(m.fallback),
+                },
+              });
+            } else if (m.t === "error") {
+              if (m.setup) {
+                configured = false;
+                if (setupBtn) setupBtn.hidden = false;
+                if (generateBtn) generateBtn.disabled = true;
+              }
+              finish({ error: m.message || "Something went wrong." });
+            }
+          }
+        );
+      } catch (err) {
+        finish({ error: err?.message || "Could not start the request." });
+        return;
+      }
+      if (!port) {
+        finish({ error: CHROME_RELOAD });
+        return;
+      }
+      ui.variantPort = port;
+    });
+  }
+
+  async function requestVariants() {
+    if (
+      !supportsVariants ||
+      ui.variantBusy ||
+      ui.state !== "done" ||
+      ui.dirty ||
+      ui.variants.length >= 3
+    ) {
+      return;
+    }
+    if (!configured) {
+      setStatus("Set up Compose Copilot first.", true);
+      openOptions();
+      return;
+    }
+    const intent = ui.lastIntent || intentEl.value.trim();
+    if (!intent) {
+      intentEl.focus();
+      setStatus("Type what you want to say first.", true);
+      return;
+    }
+    ui.variantBusy = true;
+    clearRetry();
+    setBusy(true);
+    updateChips();
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        if (ui.variants[i]) continue;
+        if (!ui.open) return;
+        setStatus(`Writing option ${i + 1} of 3…`);
+        updateChips();
+        const res = await requestVariant(i, intent);
+        if (!ui.open) return;
+        if (res.aborted) return;
+        if (res.error) {
+          ui.variantBusy = false;
+          setBusy(false);
+          setRetry(() => requestVariants());
+          setStatus(res.error, true);
+          updateChips();
+          return;
+        }
+        ui.variants[i] = res.variant;
+        renderVariantTabs();
+      }
+      ui.variantBusy = false;
+      clearRetry();
+      setBusy(false);
+      renderVariantTabs();
+      updateChips();
+      setStatus("3 options ready — pick one, then click Insert.");
+    } catch (err) {
+      ui.variantBusy = false;
+      setBusy(false);
+      setRetry(() => requestVariants());
+      setStatus(err?.message || "Could not generate options.", true);
+      updateChips();
     }
   }
 
@@ -672,6 +1103,7 @@
         if (chrome.runtime.lastError || !res || res.error) return;
         configured = Boolean(res.configured);
         localProfile = res.cloud === false;
+        supportsVariants = res.supportsVariants !== false;
         setBadge(
           res.providerLabel,
           res.configured ? res.model : "setup needed",
@@ -679,6 +1111,7 @@
         );
         if (setupBtn) setupBtn.hidden = configured;
         if (generateBtn) generateBtn.disabled = !configured;
+        updateChips();
         if (configured && localProfile && ui.open && ui.state === "idle") {
           startWarmup();
         }
@@ -731,11 +1164,31 @@
     ui.dirty = false;
     ui.startDraft = "";
     ui.startBody = null;
+    ui.variants = [];
+    ui.activeVariant = 0;
+    ui.variantBusy = false;
+    ui.variantPort = null;
+    ui.variantFinish = null;
+    ui.lastIntent = "";
+    ui.subjectSuggestion = "";
+    ui.subjectLoading = false;
+    ui.retryAction = null;
+    ui.previousFocus = document.activeElement;
     try {
       ui.context = readContext(body);
     } catch {
       ui.context = { kind: "new", subject: "", messages: [], draftSoFar: "", forward: false };
       setStatus("Couldn't read the thread; drafting from your instruction.", true);
+    }
+    const subjInput = getSubjectInput();
+    if (subjInput && !subjInput.dataset.cc2SubjectBound) {
+      subjInput.dataset.cc2SubjectBound = "1";
+      subjInput.addEventListener("input", () => {
+        if (!ui.open) return;
+        if (String(subjInput.value || "").trim()) ui.subjectSuggestion = "";
+        renderSubjectRow();
+        updateChips();
+      });
     }
 
     debug("open context", {
@@ -750,10 +1203,13 @@
     panel.hidden = false;
     resultEl.hidden = true;
     chipsEl.hidden = true;
+    variantsEl.hidden = true;
+    subjectRowEl.hidden = true;
     warnEl.hidden = true;
     warnEl.textContent = "";
     previewEl.textContent = "";
     insertBtn.hidden = true;
+    retryBtn.hidden = true;
     setBusy(false);
     intentEl.value = lastIntent.get(body) || "";
     intentEl.style.height = "auto";
@@ -769,6 +1225,7 @@
   function closePanel() {
     if (!ui.open) return;
     const body = ui.target;
+    const previous = ui.previousFocus;
     if (body) lastIntent.set(body, intentEl.value.trim());
     closeAllPorts();
     clearTimeout(ui.waitTimer);
@@ -784,7 +1241,26 @@
     ui.inserted = null;
     ui.dirty = false;
     ui.startBody = null;
+    ui.variants = [];
+    ui.activeVariant = 0;
+    ui.variantBusy = false;
+    ui.variantPort = null;
+    ui.variantFinish = null;
+    ui.subjectSuggestion = "";
+    ui.subjectLoading = false;
+    ui.retryAction = null;
+    ui.previousFocus = null;
+    if (variantsEl) variantsEl.hidden = true;
+    if (subjectRowEl) subjectRowEl.hidden = true;
+    if (retryBtn) retryBtn.hidden = true;
     panel.hidden = true;
+    if (previous && previous.isConnected && typeof previous.focus === "function") {
+      try {
+        previous.focus();
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   function placePanel() {
@@ -908,7 +1384,7 @@
       openOptions();
       return;
     }
-    if (ui.state === "generating" || ui.state === "refining") return;
+    if (ui.state === "generating" || ui.state === "refining" || ui.variantBusy) return;
     if (ui.state === "done" && ui.inserted) return;
     const intent = intentEl.value.trim();
     if (!intent) {
@@ -923,10 +1399,15 @@
     ui.warnings = [];
     ui.inserted = null;
     ui.dirty = false;
+    ui.variants = [];
+    ui.activeVariant = 0;
+    ui.subjectSuggestion = "";
+    ui.lastIntent = intent;
     ui.startDraft = getDraftSoFar(ui.target);
     ui.startBody = ui.target;
     ui.context.draftSoFar = ui.startDraft;
     lastIntent.set(ui.target, intent);
+    clearRetry();
     debug("generate", {
       intentChars: intent.length,
       contextMessages: ui.context.messages.length,
@@ -936,10 +1417,13 @@
     resultEl.hidden = false;
     previewEl.textContent = "";
     chipsEl.hidden = true;
+    variantsEl.hidden = true;
+    subjectRowEl.hidden = true;
     warnEl.hidden = true;
     insertBtn.hidden = true;
     setBusy(true);
     setStatus("Drafting…");
+    updateChips();
     placePanel();
 
     clearTimeout(ui.waitTimer);
@@ -976,6 +1460,7 @@
             if (setupBtn) setupBtn.hidden = false;
             if (generateBtn) generateBtn.disabled = true;
           }
+          setRetry(() => generate());
           handleError(m.message);
         }
       }
@@ -991,6 +1476,18 @@
     ui.draft = finalText;
     ui.stats = m.stats || null;
     ui.state = "done";
+    ui.variants = [
+      {
+        text: finalText,
+        warnings: [...(m.warnings || [])],
+        stats: m.stats || null,
+        provider: m.provider || "",
+        model: m.model || "",
+        fallback: Boolean(m.fallback),
+      },
+    ];
+    ui.activeVariant = 0;
+    clearRetry();
     if (m.provider) setBadge(m.provider, m.model, Boolean(m.fallback));
     showPreview(finalText);
     setWarn(m.warnings);
@@ -1031,6 +1528,19 @@
   }
 
   function stopRequest() {
+    if (ui.variantBusy) {
+      closePort(ui.variantPort);
+      ui.variantPort = null;
+      ui.variantBusy = false;
+      const finish = ui.variantFinish;
+      ui.variantFinish = null;
+      if (finish) finish({ aborted: true });
+      clearRetry();
+      setBusy(false);
+      setStatus("Stopped. Options already written are kept.", false);
+      updateChips();
+      return;
+    }
     if (ui.state === "generating") {
       closePort(ui.draftPort);
       ui.draftPort = null;
@@ -1284,11 +1794,27 @@
     }
   }
 
+  function updateActiveVariant(text, warnings, meta = {}) {
+    const index = ui.activeVariant;
+    if (!ui.variants[index]) return;
+    ui.variants[index] = {
+      ...ui.variants[index],
+      text,
+      warnings: [...(warnings || [])],
+      stats: meta.stats || ui.variants[index].stats || null,
+      provider: meta.provider || ui.variants[index].provider || "",
+      model: meta.model || ui.variants[index].model || "",
+      fallback: meta.fallback ?? ui.variants[index].fallback ?? false,
+    };
+    renderVariantTabs();
+  }
+
   function refine(action) {
     const source = ui.inserted?.text || ui.draft;
     if (!source || ui.dirty || ui.state !== "done") return;
     closePort(ui.refinePort);
     ui.refinePort = null;
+    clearRetry();
     ui.state = "refining";
     setBusy(true);
     setStatus(
@@ -1331,6 +1857,7 @@
         } else if (m.t === "done") {
           if (ui.state !== "refining") return;
           ui.refinePort = null;
+          clearRetry();
           if (ui.dirty) {
             ui.state = "done";
             setBusy(false);
@@ -1340,10 +1867,12 @@
           }
           const finalText = stripSignature(m.text, ui.target);
           const finalWords = (finalText.match(/\S+/g) || []).length;
+          clearRetry();
           if (ui.inserted) {
             if (replaceInserted(finalText)) {
               ui.state = "done";
               setBusy(false);
+              updateActiveVariant(finalText, m.warnings, m);
               setWarn(m.warnings);
               setStatus(`Updated · ${finalWords} words${statsSuffix()}`);
               updateChips();
@@ -1358,6 +1887,7 @@
             ui.raw = finalText;
             ui.state = "done";
             setBusy(false);
+            updateActiveVariant(finalText, m.warnings, m);
             showPreview(finalText);
             setWarn(m.warnings);
             setStatus(`Updated · review, then click Insert.`);
@@ -1367,11 +1897,13 @@
           ui.refinePort = null;
           ui.state = "done";
           setBusy(false);
+          setRetry(() => refine(action));
           if (ui.inserted) {
-            showPreview(ui.inserted.text);
             ui.raw = ui.inserted.text;
             ui.draft = ui.inserted.text;
+            showPreview(ui.inserted.text);
           } else if (ui.draft) {
+            ui.raw = ui.draft;
             showPreview(ui.draft);
           }
           setStatus(m.message, true);

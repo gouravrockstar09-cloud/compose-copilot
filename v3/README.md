@@ -1,46 +1,113 @@
 # Compose Copilot v3
 
-Release **3.0.1**. v3 is a drop-in upgrade for v2: it keeps the same pinned
-extension ID and settings storage, so existing keys and preferences survive.
+Release **3.1.0**. v3 is a drop-in upgrade for v2: it keeps the same pinned
+extension ID and the same `cc2_settings` storage key, so existing keys and
+preferences survive an in-place upgrade.
 
-**Laptop install:** start with [`START-HERE.md`](START-HERE.md).
+**Laptop install:** start with [`START-HERE.md`](START-HERE.md). Full details are
+in [`SETUP.md`](SETUP.md).
 
 ## What works
 
-- Gmail reply and new-mail drafting with the same bar, chips, insertion, undo
-  and signature handling as v1/v2.
-- Roundcube webmail (1.6 Elastic) reply and new-mail drafting. The reply quote
-  is read as the full thread: earlier messages plus the latest target.
-- Drafts are previewed in the panel and **not inserted automatically**. Review,
-  refine, then click **Insert**. Undo restores the original compose.
+- **Gmail** reply and new-mail drafting with the inline sparkle, panel, chips,
+  insertion, undo and signature handling.
+- **Roundcube webmail** (1.6 Elastic) reply and new-mail drafting on built-in
+  `.ac.in` hosts, plus **any HTTPS Roundcube host** you enable from the toolbar
+  popup (per-site permission).
+- **Generic webmail** via **Draft on this page** in the toolbar popup: automatic
+  compose-box and thread detection on webmail pages, with no text-selection
+  workflow. After one toolbar click on a site, the sparkle and panel behave like
+  the built-in adapters.
+- **Preview first:** drafts stay in the panel until you click **Insert**; nothing
+  is auto-inserted or auto-sent. Undo restores the original compose.
+- **Writing style:** custom instructions (up to 1,500 characters) and a separate
+  preferred sign-off (up to 60 characters). Sent to the active provider only when
+  you draft; the cloud note appears in Setup only when a cloud provider is active.
+- **Draft variants on demand:** **More options** adds two alternatives (total 3)
+  with Option tabs. Available on cloud and Local GPU; disabled on Local CPU.
+- **Subject suggestion:** the **Subject** chip appears only for blank subject
+  fields on a new compose. It never auto-inserts; click **Insert subject**.
+- **Retry** for failed drafts, subject requests, variants and rewrites; Enter
+  generates, Esc stops/closes, Alt+Enter inserts when a draft is ready.
+- **Backup and diagnostics:** export/import settings without API keys; copy a
+  diagnostics report with no keys, mail text or custom-instruction content.
+- **Sites card** in Setup showing built-in adapters and enabled Roundcube sites.
 - Built-in providers:
-  - **OpenCode Go** — `https://opencode.ai/inference/go/openai/v1`; default
-    `hy4-flash`, alternative `deepseek-v4.1-flash`, sends the Go session header
+  - **OpenCode Go**: `https://opencode.ai/inference/go/openai/v1`; default
+    `hy4-flash`, alternative `deepseek-v4.1-flash`; sends the Go session header
     and model-specific reasoning effort.
-  - **OpenCode Zen** — `https://opencode.ai/inference/openai/v1`
-  - **OpenRouter** — `https://openrouter.ai/api/v1`
-  - **Custom** — any OpenAI-compatible endpoint
-  - **Local GPU** — full-quality local drafting via Ollama with GPU offload,
+  - **OpenCode Zen**: `https://opencode.ai/inference/openai/v1`
+  - **OpenRouter**: `https://openrouter.ai/api/v1`
+  - **Custom**: any OpenAI-compatible endpoint (HTTPS for cloud, localhost for
+    local servers)
+  - **Local GPU**: full-quality local drafting via Ollama with GPU offload,
     context and thinking controls, and GPU split / tok/s test results.
-  - **Local CPU** — Ollama fallback tested with Gemma 3 4B.
-- **Three-tier fallback:** cloud network/timeout failure → Local GPU → Local
-  CPU; a Local GPU failure also falls back to Local CPU. Local models never fall
-  back to cloud.
-- Live model lists, search, context/price display and manual model IDs. Local
-  model inspection shows parameter size, quantization, context and thinking
-  levels from `/api/show`.
-- Active provider/model badge; Setup opens from the bar, the toolbar icon, or
-  automatically on first install.
-- Conditional fact-check pass for cloud and Local GPU drafts that raise a
-  warning; the CPU profile skips it.
-- Local keys in `chrome.storage.local`; no sync, no logs, no auto-send.
-- Pinned extension ID; settings survive reloads and in-place rebuilds.
+  - **Local CPU**: offline fallback tested with Gemma 3 4B.
+- **Three-tier fallback:** cloud network/timeout failure tries Local GPU, then
+  Local CPU; a Local GPU failure also falls back to Local CPU. Local models never
+  fall back to cloud. Local GPU/CPU base URLs must be localhost.
+- Live model lists, search, context/price display, manual model IDs, `/api/show`
+  metadata, cached fact-check pass on warnings, local keys in
+  `chrome.storage.local`, no sync, no telemetry, no auto-send.
 
-## Not in 3.0 yet
+## Toolbar popup
 
-- Generic webmail mode for other Roundcube installations.
-- Native mail clients.
-- Automatic provider switching in any direction.
+Clicking the Compose Copilot toolbar icon opens a small popup with:
+
+- **Draft on this page**: injects the generic adapter into the current tab
+  (requires `activeTab`; browser-internal pages and the Web Store are rejected).
+- **Enable Roundcube on this site** / **Disable Roundcube on this site**: asks
+  for permission for the exact HTTPS origin and registers the Roundcube adapter
+  for `https://<host>/*_task=mail*`, or removes the adapter and permission.
+- **Open Setup**.
+
+The popup shows the current hostname and active provider/model. It never shows
+keys.
+
+## Generic webmail (best effort)
+
+- Works in the top frame only; cross-origin iframe editors are not supported.
+- Site profiles for Outlook Web, Proton Mail, Fastmail, Zoho Mail and Yahoo Mail
+  supplement generic scoring for common editors (contenteditable, ProseMirror,
+  Lexical, CKEditor, TinyMCE, textareas).
+- Reads the compose editor and bounded thread/message regions; if no thread is
+  found, drafts a new email from your instruction. No page-wide scraping and no
+  selection dependency.
+- Shadow-DOM editors and exotic rich editors may not be detected or inserted
+  into; a clear message is shown. **Insert** is disabled if no safe target is
+  found.
+- If no compose box exists, the page shows an unobtrusive notice:
+  "Compose box not found. Open a reply or new message, then click Compose Copilot
+  again." Nothing is injected into the page besides that notice.
+
+Fixtures: `v3/test/generic-textarea.html`, `v3/test/generic-contenteditable.html`,
+`v3/test/generic-no-compose.html` and `v3/test/generic-live.html`.
+
+## Any-host Roundcube
+
+Built-in content scripts still cover `https://*.ac.in/*_task=mail*`. For any other
+HTTPS host:
+
+1. Open the webmail site and click the Compose Copilot toolbar icon.
+2. Click **Enable Roundcube on this site** and allow the site permission prompt.
+3. The adapter is registered and injected into the current tab immediately.
+4. **Disable Roundcube on this site** (popup) or **Remove** (Setup, Sites card)
+   unregisters the adapter and revokes the origin permission. Already-injected UI
+   disappears on the next reload.
+
+The stored site list lives in `chrome.storage.local` under `cc3_roundcube_sites`
+and is pruned automatically if permission is revoked externally.
+
+## Roundcube behavior
+
+On a reply, the built-in adapter reads the nested quoted thread and splits it
+into **Earlier thread** and **Latest message**. Insert uses
+`rcmail.editor.replace()` at the signature; Undo restores the exact original HTML
+or textarea value. HTML/TinyMCE and plain-text compose are supported. No
+cross-folder search is used.
+
+Fixtures: `v3/test/roundcube-compose.html` and
+`v3/test/roundcube-plain.html` (both support `?new=1`).
 
 ## Layout
 
@@ -52,22 +119,27 @@ v3/
   setup/
     setup-gpu.ps1        detect GPU, configure Ollama, pull model, test GPU
     setup-local.ps1      install Ollama, allow origin, pull gemma3:4b, test
+  popup/
+    popup.html           toolbar popup
+    popup.js             activeTab injection and Roundcube site toggle
+    popup.css
   src/
-    background.js        provider dispatch, streaming, fallback chain, grounding
+    background.js        provider dispatch, streaming, fallback, sites, subject
     config.js            provider defaults, limits, thinking defaults
-    settings.js          local settings schema and status
-    prompt.js            detailed draft / expand / ground / refine prompts
+    settings.js          settings schema, status, export/import
+    prompt.js            draft / expand / ground / refine / subject prompts
     context.js           thread formatting and truncation
-    sanitize.js          cleanup, markdown stripping, sign-off
-    content.js           Gmail shell UI, insertion, chips, undo
-    roundcube-main.js    MAIN-world bridge for rcmail.editor insertion/undo
+    sanitize.js          cleanup, markdown stripping, sign-off, subject
+    content.js           Gmail shell UI (variants, subject, retry, shortcuts)
+    roundcube-main.js    MAIN-world bridge for rcmail.editor
     roundcube.js         Roundcube shell UI and quote extraction
+    generic.js           activeTab-injected generic webmail adapter
     providers/
       errors.js
       openai-compatible.js
       ollama.js          GPU/CPU params, /api/show, /api/ps, test stats
-  options/               setup page
-  test/                  Node smoke tests and a UI preview harness
+  options/               setup page (Writing style, Sites, Backup, Diagnostics)
+  test/                  Node smoke tests, fixtures and preview harnesses
   scripts/package.ps1    clean release folder, zip and checksum
   START-HERE.md          laptop install in one page
   SETUP.md               full setup and troubleshooting
@@ -77,7 +149,7 @@ v3/
 
 ## Local GPU profile
 
-The default profile for a 16 GB NVIDIA GPU is:
+Default for a 16 GB NVIDIA GPU:
 
 | Setting | Value |
 |---|---|
@@ -89,83 +161,43 @@ The default profile for a 16 GB NVIDIA GPU is:
 | Grounding | on warnings |
 | GPU VRAM | ~7.8 GB at 64k, 100% GPU |
 
-Lab result: **14/15** fixtures on both 32k and 64k (the one objective miss is
-literal wording: the draft says “I do not have any blockers” where the scorer
-looks for “no blockers”), median 1.4 s per warm draft, ~54 tok/s. See
-`../eval/gpu-results.md` for the full bake-off.
+Lab result: **14/15** fixtures on both 32k and 64k (the one miss is literal
+wording), median 1.4 s per warm draft, ~54 tok/s. See
+[`../eval/gpu-results.md`](../eval/gpu-results.md).
 
-Speed alternative: **`gpt-oss:20b`**, context 32,768, thinking low — ~118 tok/s,
-12.8 GB VRAM, 12–14/15 pass depending on run. Not the default because it leaves
-little VRAM while Chrome is open and occasionally adds file formats not present
-in the thread. `qwen3.5:9b-q8_0` scored 11/15 and failed with thinking on; it is
-not recommended. `qwen3.8:27b` and `gemma4:26b` do not fit in 16 GB.
+Speed alternative: **`gpt-oss:20b`**, context 32,768, thinking low (~118 tok/s,
+12.8 GB VRAM). `qwen3.5:9b-q8_0` scored 11/15 and is not recommended.
+`qwen3.8:27b` and `gemma4:26b` do not fit in 16 GB.
 
-The GPU path sends `num_ctx`, `num_predict`, `think`, `temperature 0.3`, and
-`top_p 0.9`; it does **not** send `num_gpu`, letting Ollama offload all layers.
-`Test` reports the GPU percentage from `/api/ps` and warns if the model spills to
-CPU. Models with boolean thinking (Gemma) or tiered thinking (gpt-oss) get their
-options from `/api/show`.
+The GPU path sends `num_ctx`, `num_predict`, `think`, `temperature 0.3` and
+`top_p 0.9`; it does not send `num_gpu`, letting Ollama offload all layers.
+`Test` reports the GPU percentage from `/api/ps` and warns if the model spills
+to CPU.
 
-## CPU profile
+## CPU and cloud profiles
 
-The offline CPU profile is Gemma 3 4B with:
-
-- full detailed prompt at `num_ctx 4096`
-- `num_predict 350`, thinking off, `num_gpu 0`
-- a reply-shape rule: answer the latest ask first, state confirmed dates
-  explicitly, cover the intent, prose only, under 160 words
-- no fact-check pass
-- an appended sign-off if the model omits one
-
-Lab results: 11/15 fixtures, and the 20-message Atlas thread passed at 116 words
-with all required facts in ~24.7 s on a Ryzen 7 5800X. See
-`../eval/cpu-long-results.md`.
-
-## Cloud profile
-
-OpenCode Go with **Hy4 flash** (`hy4-flash`) is the default: 15/15 fixtures,
-~2.6 s median total, 149-word long-thread draft, reasoning off. **DeepSeek V4.1
-Flash 1017** also passed 15/15 but was about 2× slower and more concise. See
-`../eval/cloud-results.md`.
-
-## Roundcube webmail
-
-The Roundcube adapter runs on Roundcube 1.6 Elastic compose pages on academic
-`.ac.in` hosts (`https://*.ac.in/*`). It activates only when the compose DOM is
-present.
-
-On a reply, it reads the nested quoted thread and splits it into:
-
-- **Earlier thread** — all previous quoted messages
-- **Latest message** — the outer message being replied to
-
-The latest message is sent last, so the model answers the right message. Insert
-uses `rcmail.editor.replace()` at the signature; Undo restores the exact
-original HTML or textarea value. HTML/TinyMCE and plain-text compose are both
-supported. No cross-folder search is used, so the adapter cannot pull in
-unrelated same-subject mail.
-
-Limitations: this is tuned to the Roundcube 1.6 Elastic DOM. If Roundcube changes
-the quote structure, the adapter falls back to the latest quoted message and
-shows a warning. The compose must be a full page or popup.
-
-Fixtures: `v3/test/roundcube-compose.html` (HTML) and
-`v3/test/roundcube-plain.html` (plain text).
+- **Local CPU:** Gemma 3 4B, `num_ctx 4096`, `num_predict 350`, thinking off,
+  `num_gpu 0`, reply-shape rule, no fact-check pass, appended sign-off if
+  missing. Lab result: 11/15 fixtures; a 20-message thread passed at 116 words
+  in ~24.7 s on a Ryzen 7 5800X. Variants are disabled on Local CPU.
+- **Cloud:** OpenCode Go with `hy4-flash` is the default (15/15 fixtures, ~2.6 s
+  median). DeepSeek V4.1 Flash 1017 also passed 15/15. See
+  [`../eval/cloud-results.md`](../eval/cloud-results.md).
 
 ## Windows setup
 
 **Local GPU:** double-click `setup-gpu.cmd`. It detects NVIDIA GPU/VRAM, sets
-`OLLAMA_ORIGINS` to this extension's pinned origin,
-`OLLAMA_KV_CACHE_TYPE=q8_0`, `OLLAMA_FLASH_ATTENTION=1`,
-`OLLAMA_NUM_PARALLEL=1` and `OLLAMA_MAX_LOADED_MODELS=1`, restarts Ollama, pulls
-the tier model (`gemma4:12b-it-qat` at 65k for 16 GB), and prints tok/s and GPU
-split. Then open Setup → **Local GPU** → **Check Ollama** → pick the model →
-**Test** → **Use this provider** (or keep cloud active for automatic fallback).
+`OLLAMA_ORIGINS` to this extension's pinned origin, `OLLAMA_KV_CACHE_TYPE=q8_0`,
+`OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_NUM_PARALLEL=1`,
+`OLLAMA_MAX_LOADED_MODELS=1`, restarts Ollama, pulls the tier model
+(`gemma4:12b-it-qat` at 65k for 16 GB), and prints tok/s and GPU split. Then open
+Setup -> **Local GPU** -> **Check Ollama** -> pick the model -> **Test** -> **Use
+this provider** (or keep cloud active for automatic fallback).
 
 **Local CPU:** double-click `setup-local.cmd`. It installs Ollama if needed, sets
 `OLLAMA_ORIGINS` to the extension's pinned origin, restarts Ollama, downloads
-`gemma3:4b` if missing, and runs a CPU-only test. Then open Setup → **Local CPU**
-→ **Check Ollama** → **Test**.
+`gemma3:4b` if missing, and runs a CPU-only test. Then open Setup -> **Local CPU**
+-> **Check Ollama** -> **Test**.
 
 Both scripts log under `%LOCALAPPDATA%\ComposeCopilot\`. They support
 `-NoInstall`, `-NoPull`, `-NoRestart`, `-SkipTest`, and `-Yes`; the GPU script
@@ -173,21 +205,25 @@ also supports `-Model` and `-Context`.
 
 ## Development
 
-Run the v3 Node smoke tests:
+Run the Node smoke tests:
 
 ```powershell
 node v3/test/unit-smoke.mjs
 node v3/test/background-smoke.mjs
 ```
 
-The background smoke mocks cloud SSE, Ollama GPU/CPU NDJSON, `/api/show`,
-`/api/ps`, GPU test stats and the fallback chain.
+The background smoke tests mock cloud SSE, Ollama GPU/CPU NDJSON, `/api/show`,
+`/api/ps`, permissions/scripting registration, subject fallback, sanitization,
+sites add/remove/prune, export/import and diagnostics.
 
-Preview the setup UI without loading the extension:
+Preview UIs and fixtures without loading the extension:
 
 ```powershell
 node v3/test/serve.mjs
 # open http://127.0.0.1:4173/test/options-preview.html
+#      http://127.0.0.1:4173/test/popup-preview.html
+#      http://127.0.0.1:4173/test/generic-textarea.html
+#      http://127.0.0.1:4173/test/generic-contenteditable.html
 ```
 
 Run a GPU model bake-off:
@@ -203,8 +239,8 @@ Then load `v3/` from `chrome://extensions` with Developer mode.
 See [`../SECURITY.md`](../SECURITY.md) for the storage, data-flow, key-handling
 and reporting model. In short: keys stay in `chrome.storage.local`; content
 scripts never receive them; cloud providers receive mail text only when you
-click Generate; Local GPU and Local CPU keep it on the machine; there is no
-telemetry or auto-send.
+click Generate; Local GPU and Local CPU keep it on the machine; generic mode is
+injected only by an explicit toolbar click; no telemetry and no auto-send.
 
 ## Packaging
 
@@ -212,13 +248,13 @@ telemetry or auto-send.
 powershell -ExecutionPolicy Bypass -File v3/scripts/package.ps1
 ```
 
-The script runs the v3 smoke tests, copies only runtime files, validates every
-manifest reference, rejects test/build/secret files, checks JavaScript syntax,
-and writes:
+The script runs the smoke tests, copies only runtime files (including `popup/`),
+validates each manifest reference, rejects test/build/secret files, checks
+JavaScript syntax, and writes:
 
-- `v3/dist/compose-copilot-v3/` — clean folder.
-- `v3/dist/compose-copilot-v3-3.0.1.zip` — versioned zip.
-- `v3/dist/compose-copilot-v3.zip` — stable-name copy.
-- `v3/dist/SHA256SUMS.txt` — checksum.
+- `v3/dist/compose-copilot-v3/` - clean folder.
+- `v3/dist/compose-copilot-v3-3.1.0.zip` - versioned zip.
+- `v3/dist/compose-copilot-v3.zip` - stable-name copy.
+- `v3/dist/SHA256SUMS.txt` - checksum.
 
 Dev tests, fixtures, eval data and packaging scripts are excluded.

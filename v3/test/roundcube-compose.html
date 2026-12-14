@@ -42,7 +42,24 @@
     <script>
       (() => {
         const DRAFT = "Hi Priya,\n\nHere is the status update: the reel is final, the deck is in review with Marcus's case study, and legal approval is the one open risk. Friday the 18th still holds.\n\nBest,";
+        const ALT2 = "Hi Priya,\n\nQuick status: the reel is final, the deck is in review with Marcus's case study, and legal approval remains the open risk. Friday the 18th still holds.\n\nBest,";
+        const ALT3 = "Hi Priya,\n\nUpdate for you: the reel is done, the deck with Marcus's case study is in review, and we are waiting on legal approval. Friday the 18th still works.\n\nBest,";
         const REFINED = "Hi Priya,\n\nThank you for the check. The reel is final, the deck is in review with Marcus's case study, and legal approval is the one open risk. Friday the 18th still holds, pending legal.\n\nPlease let me know if the client needs anything else.\n\nBest,";
+        const params = new URLSearchParams(location.search);
+        const isNew = params.has("new");
+        if (isNew) {
+          document.querySelector("#compose-subject").value = "";
+        }
+        const state = {
+          lastDraftPayload: null,
+          draftRequests: [],
+          lastRefinePayload: null,
+          lastSubjectPayload: null,
+          subjectRequests: 0,
+          failNextDraft: params.has("failDraft"),
+          failNextSubject: params.has("failSubject"),
+        };
+        window.__fixture = state;
 
         function stream(port, text, delay, onDone) {
           let i = 0;
@@ -58,15 +75,36 @@
           runtime: {
             lastError: null,
             sendMessage(msg, cb) {
+              const query = new URLSearchParams(location.search);
+              const localCpu = query.has("localcpu");
               if (msg.type === "status") {
                 cb({
-                  provider: "opencodeGo",
-                  providerLabel: "OpenCode Go",
-                  model: "hy4-flash",
+                  provider: localCpu ? "ollama" : "opencodeGo",
+                  providerLabel: localCpu ? "Local CPU" : "OpenCode Go",
+                  model: localCpu ? "gemma3:4b" : "hy4-flash",
                   configured: true,
-                  cloud: true,
+                  cloud: !localCpu,
+                  local: localCpu,
+                  supportsVariants: !localCpu,
                   fallbackEnabled: true,
                 });
+              } else if (msg.type === "subject") {
+                state.lastSubjectPayload = msg.payload;
+                state.subjectRequests += 1;
+                setTimeout(() => {
+                  if (state.failNextSubject) {
+                    state.failNextSubject = false;
+                    cb({ ok: false, error: "Simulated subject failure." });
+                    return;
+                  }
+                  cb({
+                    ok: true,
+                    subject: "Atlas launch final status",
+                    provider: "OpenCode Go",
+                    model: "hy4-flash",
+                    fallback: false,
+                  });
+                }, 60);
               } else {
                 cb({ ok: false, error: "unknown" });
               }
@@ -91,25 +129,39 @@
                     return;
                   }
                   if (msg.type === "draft") {
+                    state.lastDraftPayload = msg.payload;
+                    state.draftRequests.push(msg.payload);
                     window.__lastDraftPayload = msg.payload;
+                    const variant = Number(msg.payload?.variant) || 1;
+                    const text = variant === 2 ? ALT2 : variant === 3 ? ALT3 : DRAFT;
                     setTimeout(() => {
+                      if (state.failNextDraft) {
+                        state.failNextDraft = false;
+                        port.__emit({
+                          t: "error",
+                          message: "Simulated draft failure. Try again.",
+                        });
+                        return;
+                      }
                       port.__emit({ t: "meta", provider: "OpenCode Go", model: "hy4-flash" });
-                      stream(port, DRAFT, 8, () => {
+                      stream(port, text, 8, () => {
                         port.__emit({
                           t: "done",
-                          text: DRAFT,
+                          text,
                           warnings: [],
-                          words: DRAFT.split(/\s+/).filter(Boolean).length,
+                          words: text.split(/\s+/).filter(Boolean).length,
                           stats: { tokPerSec: 34 },
                           provider: "OpenCode Go",
                           model: "hy4-flash",
                           fallback: false,
+                          variant,
                         });
                       });
                     }, 120);
                     return;
                   }
                   if (msg.type === "refine") {
+                    state.lastRefinePayload = msg.payload;
                     window.__lastRefinePayload = msg.payload;
                     setTimeout(() => {
                       stream(port, REFINED, 7, () => {
@@ -131,7 +183,12 @@
         };
 
         const frame = document.querySelector("#composebody_ifr");
-        frame.srcdoc = `<!doctype html><html><body id="tinymce" contenteditable="true" class="mce-content-body">
+        frame.srcdoc = isNew
+          ? `<!doctype html><html><body id="tinymce" contenteditable="true" class="mce-content-body">
+          <p><br></p>
+          <div id="_rc_sig"><pre>Gourav</pre></div>
+        </body></html>`
+          : `<!doctype html><html><body id="tinymce" contenteditable="true" class="mce-content-body">
           <p><br></p>
           <div id="_rc_sig"><pre>Gourav</pre></div>
           <p><br></p>
@@ -202,7 +259,9 @@
         };
       })();
     </script>
+    <script src="open-shadow.js"></script>
     <script src="../src/roundcube-main.js"></script>
+    <script src="open-shadow.js"></script>
     <script src="../src/roundcube.js"></script>
   </body>
 </html>

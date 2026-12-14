@@ -1,6 +1,8 @@
 import { PROVIDER_DEFS, RECOMMENDED_MODELS, LIMITS } from "../src/config.js";
 import {
   activeProviderId,
+  exportSettings,
+  importSettings,
   isProfileConfigured,
   loadSettings,
   saveSettings,
@@ -16,6 +18,16 @@ const els = {
   ground: document.getElementById("ground"),
   openGmail: document.getElementById("open-gmail"),
   toast: document.getElementById("toast"),
+  customInstructions: document.getElementById("custom-instructions"),
+  instructionsCount: document.getElementById("custom-instructions-count"),
+  signoff: document.getElementById("signoff"),
+  styleNote: document.getElementById("style-note"),
+  roundcubeSites: document.getElementById("roundcube-sites"),
+  exportBtn: document.getElementById("export-settings"),
+  importBtn: document.getElementById("import-settings"),
+  importFile: document.getElementById("import-settings-file"),
+  diagnosticsBtn: document.getElementById("copy-diagnostics"),
+  diagnosticsNote: document.getElementById("diagnostics-note"),
 };
 
 let settings = null;
@@ -23,6 +35,7 @@ let draft = null;
 let dirty = false;
 let models = new Map();
 let modelInfos = new Map();
+let roundcubeSites = [];
 let toastTimer = null;
 
 function clone(value) {
@@ -422,6 +435,177 @@ function renderActive() {
 
   els.fallback.checked = Boolean(draft.fallbackEnabled);
   els.ground.checked = Boolean(draft.groundDrafts);
+  renderStyleNote();
+}
+
+function updateInstructionsCount() {
+  if (!els.instructionsCount || !els.customInstructions) return;
+  els.instructionsCount.textContent = `${els.customInstructions.value.length} / 1500`;
+}
+
+function applyStyleFields() {
+  if (!draft) return;
+  if (els.customInstructions) {
+    els.customInstructions.value = draft.customInstructions || "";
+  }
+  if (els.signoff) {
+    els.signoff.value = draft.signoff || "";
+  }
+  updateInstructionsCount();
+}
+
+function renderStyleNote() {
+  if (!els.styleNote || !draft) return;
+  const active = activeProviderId(draft);
+  const def = PROVIDER_DEFS[active];
+  els.styleNote.textContent = def.cloud
+    ? "Custom instructions are included in the prompt sent to your cloud provider when you draft."
+    : "Stored locally and used only on this machine.";
+  els.styleNote.classList.toggle("cloud-note", Boolean(def.cloud));
+}
+
+function renderSites() {
+  if (!els.roundcubeSites) return;
+  els.roundcubeSites.textContent = "";
+  if (!roundcubeSites.length) {
+    const empty = document.createElement("div");
+    empty.className = "site-item";
+    empty.textContent = "No additional Roundcube sites enabled.";
+    els.roundcubeSites.appendChild(empty);
+    return;
+  }
+  for (const origin of roundcubeSites) {
+    const row = document.createElement("div");
+    row.className = "site-item";
+    const label = document.createElement("span");
+    label.textContent = origin;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn small";
+    btn.textContent = "Remove";
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      const res = await send({ type: "sitesRemoveRoundcube", origin });
+      if (!res?.ok) {
+        btn.disabled = false;
+        showToast(res?.error || "Could not remove site.");
+        return;
+      }
+      roundcubeSites = res.roundcubeSites || [];
+      renderSites();
+      showToast("Roundcube site removed.");
+    });
+    row.append(label, btn);
+    els.roundcubeSites.appendChild(row);
+  }
+}
+
+async function loadSites() {
+  const res = await send({ type: "sitesList" });
+  if (res?.ok && Array.isArray(res.roundcubeSites)) {
+    roundcubeSites = res.roundcubeSites;
+  }
+  renderSites();
+}
+
+function downloadJson(filename, text) {
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  }
+}
+
+function bindBackupAndSites() {
+  els.customInstructions?.addEventListener("input", () => {
+    draft.customInstructions = els.customInstructions.value;
+    updateInstructionsCount();
+    markDirty();
+  });
+  els.signoff?.addEventListener("input", () => {
+    const clean = els.signoff.value.replace(/[\r\n]+/g, " ");
+    if (els.signoff.value !== clean) els.signoff.value = clean;
+    draft.signoff = clean;
+    markDirty();
+  });
+  els.exportBtn?.addEventListener("click", () => {
+    const data = exportSettings(draft);
+    downloadJson(
+      "compose-copilot-v3.1-settings.json",
+      `${JSON.stringify(data, null, 2)}\n`
+    );
+    showToast("Settings exported without API keys.");
+  });
+  els.importBtn?.addEventListener("click", () => els.importFile?.click());
+  els.importFile?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const next = importSettings(settings, parsed);
+      const saved = await saveSettings(next);
+      settings = saved;
+      draft = clone(saved);
+      dirty = false;
+      if (els.save) els.save.disabled = true;
+      renderProviders();
+      applyStyleFields();
+      renderActive();
+      showToast("Settings imported. API keys were not changed.");
+    } catch (err) {
+      showToast(err?.message || "Import failed. Nothing was changed.");
+    }
+  });
+  els.diagnosticsBtn?.addEventListener("click", async () => {
+    els.diagnosticsBtn.disabled = true;
+    try {
+      const res = await send({ type: "diagnostics", checkOllama: true });
+      if (!res?.ok) throw new Error(res?.error || "Diagnostics failed.");
+      const text = `${JSON.stringify(res.report, null, 2)}\n`;
+      const ok = await copyText(text);
+      if (els.diagnosticsNote) {
+        els.diagnosticsNote.textContent = ok
+          ? "Diagnostics copied to clipboard."
+          : "Clipboard is blocked; select the diagnostics below to copy.";
+        if (!ok) {
+          els.diagnosticsNote.textContent = text;
+        }
+      }
+      showToast(ok ? "Diagnostics copied." : "Clipboard blocked.");
+    } catch (err) {
+      showToast(err?.message || "Diagnostics failed.");
+    } finally {
+      els.diagnosticsBtn.disabled = false;
+    }
+  });
 }
 
 async function save() {
@@ -703,6 +887,7 @@ function bindBehavior() {
     markDirty();
   });
   els.save.addEventListener("click", save);
+  bindBackupAndSites();
   els.openGmail.addEventListener("click", () => {
     window.open("https://mail.google.com/", "_blank", "noopener");
   });
@@ -729,9 +914,11 @@ async function init() {
     draft = clone(settings);
     renderProviders();
     bindBehavior();
+    applyStyleFields();
     renderActive();
     checkLocal();
     checkGpu();
+    loadSites();
   } catch (err) {
     els.banner.hidden = false;
     els.banner.textContent = `Setup could not load: ${err?.message || "unknown error"}`;

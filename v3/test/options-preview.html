@@ -11,6 +11,8 @@
         activeProvider: "opencodeGo",
         fallbackEnabled: true,
         groundDrafts: true,
+        customInstructions: "Keep replies concise and friendly.",
+        signoff: "Best,",
         profiles: {
           opencode: {
             baseUrl: "https://opencode.ai/inference/openai/v1",
@@ -68,7 +70,7 @@
         },
         runtime: {
           lastError: null,
-          getManifest: () => ({ version: "3.0.1" }),
+          getManifest: () => ({ version: "3.1.0" }),
           sendMessage: (msg, cb) => {
             if (msg.type === "status") {
               cb({
@@ -89,6 +91,27 @@
               });
             } else if (msg.type === "modelInfo") {
               cb({ ok: true, info: localInfo });
+            } else if (msg.type === "sitesList") {
+              cb({ ok: true, roundcubeSites: ["https://mail.example.org"], builtIn: { gmail: true, roundcube: true } });
+            } else if (msg.type === "sitesRemoveRoundcube") {
+              cb({ ok: true, roundcubeSites: [] });
+            } else if (msg.type === "diagnostics") {
+              cb({
+                ok: true,
+                report: {
+                  version: "3.1.0",
+                  provider: "OpenCode Go",
+                  providerId: "opencodeGo",
+                  mode: "cloud",
+                  model: "hy4-flash",
+                  fallbackEnabled: true,
+                  groundDrafts: true,
+                  customInstructionsSet: true,
+                  signoffSet: true,
+                  roundcubeSiteCount: 1,
+                  ollama: { reachable: true, modelCount: 4, loaded: [] },
+                },
+              });
             } else if (msg.type === "test") {
               if (msg.provider === "ollamaGpu") {
                 cb({
@@ -168,6 +191,56 @@
             <small>Cloud and Local GPU. The local CPU profile skips the second pass to keep offline drafts fast.</small>
           </span>
         </label>
+      </section>
+
+      <section class="card options-card">
+        <div class="card-head">
+          <div>
+            <h2>Writing style</h2>
+            <p class="hint">Applied to drafts from every provider.</p>
+          </div>
+        </div>
+        <label class="field">
+          <span>Custom instructions</span>
+          <textarea id="custom-instructions" rows="4" maxlength="1500" spellcheck="false"
+            placeholder="e.g. I'm a video editor. Keep replies under 120 words. Never promise discounts."></textarea>
+        </label>
+        <div class="field-meta"><span id="custom-instructions-count">0 / 1500</span></div>
+        <label class="field">
+          <span>Preferred sign-off</span>
+          <input id="signoff" type="text" maxlength="60" spellcheck="false" placeholder="Best," />
+        </label>
+        <p id="style-note" class="hint style-note"></p>
+      </section>
+
+      <section class="card options-card">
+        <div class="card-head">
+          <div>
+            <h2>Sites</h2>
+            <p class="hint">Built-in adapters and Roundcube sites you enabled from the toolbar popup.</p>
+          </div>
+        </div>
+        <div class="site-list">
+          <div class="site-item"><span><strong>Gmail</strong> — built in</span></div>
+          <div class="site-item"><span><strong>Roundcube</strong> — built in on academic <code>.ac.in</code> hosts</span></div>
+        </div>
+        <div id="roundcube-sites" class="site-list"></div>
+      </section>
+
+      <section class="card options-card">
+        <div class="card-head">
+          <div>
+            <h2>Backup &amp; diagnostics</h2>
+            <p class="hint">API keys are never exported or imported; re-enter them on each device.</p>
+          </div>
+        </div>
+        <div class="backup-actions">
+          <button id="export-settings" class="btn small" type="button">Export settings</button>
+          <button id="import-settings" class="btn small" type="button">Import settings</button>
+          <input id="import-settings-file" type="file" accept="application/json,.json" hidden />
+          <button id="copy-diagnostics" class="btn small" type="button">Copy diagnostics</button>
+        </div>
+        <p id="diagnostics-note" class="hint">Diagnostics includes version, provider/model, local model status and site count; no keys or mail content.</p>
       </section>
 
       <section class="card privacy">

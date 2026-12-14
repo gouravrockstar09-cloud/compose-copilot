@@ -23,10 +23,27 @@
     </div>
     <script>
       (() => {
+        const params = new URLSearchParams(location.search);
+        const isNew = params.has("new");
         const ta = document.querySelector("#composebody");
-        ta.value = "\n\n-- \nGourav\n\nOn 13-12-26 19:30, Priya wrote:\n> Latest message: please send the final status update and confirm Friday the 18th.\n>\n> On 12-12-26 10:00, Gourav wrote:\n> > Earlier message: the reel is final and the deck is in review.\n> > > Oldest message: legal approval is expected Wednesday.";
+        if (isNew) {
+          document.querySelector("#compose-subject").value = "";
+          ta.value = "";
+        } else {
+          ta.value = "\n\n-- \nGourav\n\nOn 13-12-26 19:30, Priya wrote:\n> Latest message: please send the final status update and confirm Friday the 18th.\n>\n> On 12-12-26 10:00, Gourav wrote:\n> > Earlier message: the reel is final and the deck is in review.\n> > > Oldest message: legal approval is expected Wednesday.";
+        }
 
         const DRAFT = "Hi Priya,\n\nHere is the status update: the reel is final, the deck is in review with Marcus's case study, and legal approval is the one open risk. Friday the 18th still holds.\n\nBest,";
+        const ALT2 = "Hi Priya,\n\nQuick status: the reel is final, the deck is in review with Marcus's case study, and legal approval remains the open risk. Friday the 18th still holds.\n\nBest,";
+        const state = {
+          lastDraftPayload: null,
+          draftRequests: [],
+          lastSubjectPayload: null,
+          subjectRequests: 0,
+          failNextDraft: params.has("failDraft"),
+          failNextSubject: params.has("failSubject"),
+        };
+        window.__fixture = state;
 
         function stream(port, text, delay, onDone) {
           let i = 0;
@@ -43,7 +60,18 @@
             lastError: null,
             sendMessage(msg, cb) {
               if (msg.type === "status") {
-                cb({ provider: "opencodeGo", providerLabel: "OpenCode Go", model: "hy4-flash", configured: true, cloud: true, fallbackEnabled: true });
+                cb({ provider: "opencodeGo", providerLabel: "OpenCode Go", model: "hy4-flash", configured: true, cloud: true, local: false, supportsVariants: true, fallbackEnabled: true });
+              } else if (msg.type === "subject") {
+                state.lastSubjectPayload = msg.payload;
+                state.subjectRequests += 1;
+                setTimeout(() => {
+                  if (state.failNextSubject) {
+                    state.failNextSubject = false;
+                    cb({ ok: false, error: "Simulated subject failure." });
+                    return;
+                  }
+                  cb({ ok: true, subject: "Atlas launch final status", provider: "OpenCode Go", model: "hy4-flash", fallback: false });
+                }, 60);
               } else cb({ ok: false, error: "unknown" });
             },
             openOptionsPage() {},
@@ -59,10 +87,19 @@
                 postMessage(msg) {
                   if (msg.type === "warmup") { setTimeout(() => port.__emit({ t: "warmupDone", skipped: true }), 60); return; }
                   if (msg.type === "draft") {
+                    state.lastDraftPayload = msg.payload;
+                    state.draftRequests.push(msg.payload);
                     window.__lastDraftPayload = msg.payload;
+                    const variant = Number(msg.payload?.variant) || 1;
+                    const text = variant === 2 ? ALT2 : DRAFT;
                     setTimeout(() => {
+                      if (state.failNextDraft) {
+                        state.failNextDraft = false;
+                        port.__emit({ t: "error", message: "Simulated draft failure. Try again." });
+                        return;
+                      }
                       port.__emit({ t: "meta", provider: "OpenCode Go", model: "hy4-flash" });
-                      stream(port, DRAFT, 8, () => port.__emit({ t: "done", text: DRAFT, warnings: [], words: DRAFT.split(/\s+/).filter(Boolean).length, stats: { tokPerSec: 34 } }));
+                      stream(port, text, 8, () => port.__emit({ t: "done", text, warnings: [], words: text.split(/\s+/).filter(Boolean).length, stats: { tokPerSec: 34 }, variant }));
                     }, 100);
                   }
                 },
@@ -93,7 +130,9 @@
         };
       })();
     </script>
+    <script src="open-shadow.js"></script>
     <script src="../src/roundcube-main.js"></script>
+    <script src="open-shadow.js"></script>
     <script src="../src/roundcube.js"></script>
   </body>
 </html>
