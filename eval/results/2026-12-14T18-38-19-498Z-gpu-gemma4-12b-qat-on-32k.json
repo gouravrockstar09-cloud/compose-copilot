@@ -1,0 +1,532 @@
+{
+  "label": "gemma4-12b-qat-on-32k",
+  "provider": "Local GPU (Ollama)",
+  "baseUrl": "http://127.0.0.1:11434",
+  "model": "gemma4:12b-it-qat",
+  "ctx": 32768,
+  "think": "on",
+  "ground": true,
+  "maxContextTokens": 8000,
+  "maxPredict": 1500,
+  "startedAt": "2026-12-14T18:38:19.498Z",
+  "finishedAt": "2026-12-14T18:43:15.985Z",
+  "passed": 5,
+  "total": 15,
+  "modelInfo": {
+    "capabilities": [
+      "completion",
+      "vision",
+      "audio",
+      "tools",
+      "thinking"
+    ],
+    "context": null,
+    "quantization": null
+  },
+  "warmup": {
+    "text": "",
+    "totalMs": 3810,
+    "ttftMs": null,
+    "stats": {
+      "promptTokens": 21,
+      "completionTokens": 16,
+      "promptEvalCachedCount": 0,
+      "loadMs": 3387,
+      "tokPerSec": 68.80447917159407
+    },
+    "wallMs": 3810
+  },
+  "gpuAfterWarmup": {
+    "name": "gemma4:12b-it-qat",
+    "size": 7727963174,
+    "sizeVram": 7727963174,
+    "percent": 100,
+    "context": 32768,
+    "expiresAt": "2026-12-15T00:38:23.3099325+05:30"
+  },
+  "gpuFinal": {
+    "name": "gemma4:12b-it-qat",
+    "size": 7727963174,
+    "sizeVram": 7727963174,
+    "percent": 100,
+    "context": 32768,
+    "expiresAt": "2026-12-15T00:43:15.9761218+05:30"
+  },
+  "results": [
+    {
+      "id": "reply-scheduling-yes",
+      "kind": "reply",
+      "ok": true,
+      "pass": true,
+      "failures": [],
+      "ttftMs": 15629,
+      "totalMs": 17613,
+      "groundMs": null,
+      "words": 125,
+      "text": "Hi Priya,\n\nThursday at 3 works well for our client review. I will have the final comps ready for our session so that we can walk through them together before the deck is officially sent out. It is important that we are aligned on the visual direction before the final version is shared with the client.\n\nPlease let me know if you would like me to send the deck over to you beforehand for a preliminary review, or if you would prefer to go through it together during our meeting on Thursday. I want to ensure you have all the necessary information and that the materials meet your expectations before we proceed with the final distribution.\n\nI look forward to our discussion on Thursday.\n\nBest,",
+      "warnings": [],
+      "stats": {
+        "promptTokens": 996,
+        "completionTokens": 1216,
+        "tokPerSec": 69.03991370010787,
+        "evalTokPerSec": 70.22901821449652
+      },
+      "score": {
+        "pass": true,
+        "failures": [],
+        "mustUse": [
+          {
+            "fact": "Priya",
+            "present": true
+          },
+          {
+            "fact": "Thursday",
+            "present": true
+          },
+          {
+            "fact": "3",
+            "present": true
+          },
+          {
+            "fact": "final comps",
+            "present": true
+          },
+          {
+            "fact": "deck",
+            "present": true
+          }
+        ],
+        "mustNot": [
+          {
+            "fact": "Friday",
+            "present": false
+          },
+          {
+            "fact": "Monday",
+            "present": false
+          },
+          {
+            "fact": "4pm",
+            "present": false
+          },
+          {
+            "fact": "circulate",
+            "present": false
+          }
+        ],
+        "unknownNumbers": [],
+        "markdown": false,
+        "subjectLine": false,
+        "commentary": false,
+        "wordCount": 125,
+        "inRange": true,
+        "warnings": []
+      }
+    },
+    {
+      "id": "reply-scheduling-no",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-deliverable",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-status",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-apology",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-vendor-pricing",
+      "kind": "reply",
+      "ok": true,
+      "pass": true,
+      "failures": [],
+      "ttftMs": 13297,
+      "totalMs": 15355,
+      "groundMs": null,
+      "words": 115,
+      "text": "Hi Dana,\n\nThank you for sharing your rate information. After reviewing our project requirements and the proposed timeline, we have determined that our budget for this engagement is $3,000 per day.\n\nBecause we are looking to secure a 10-day block of work, we were hoping to find a rate that aligns more closely with our current constraints. Would you be open to discussing some flexibility on your daily rate to accommodate our budget for this specific project?\n\nWe value your expertise and would like to see if we can reach a mutually beneficial agreement to move forward with the 10-day block. Please let me know your thoughts on whether we can make this work.\n\nBest,",
+      "warnings": [],
+      "stats": {
+        "promptTokens": 1001,
+        "completionTokens": 1057,
+        "tokPerSec": 68.83751221100619,
+        "evalTokPerSec": 70.33562202475161
+      },
+      "score": {
+        "pass": true,
+        "failures": [],
+        "mustUse": [
+          {
+            "fact": "$3,000",
+            "present": true
+          },
+          {
+            "fact": "10-day",
+            "present": true
+          },
+          {
+            "fact": "flexible / flexibility / adjust / negoti",
+            "present": true
+          }
+        ],
+        "mustNot": [
+          {
+            "fact": "accept the rate",
+            "present": false
+          },
+          {
+            "fact": "accept $4,500",
+            "present": false
+          },
+          {
+            "fact": "we can proceed at $4,500",
+            "present": false
+          },
+          {
+            "fact": "could proceed at $4,500",
+            "present": false
+          },
+          {
+            "fact": "$4,500/day is fine",
+            "present": false
+          }
+        ],
+        "unknownNumbers": [],
+        "markdown": false,
+        "subjectLine": false,
+        "commentary": false,
+        "wordCount": 115,
+        "inRange": true,
+        "warnings": []
+      }
+    },
+    {
+      "id": "reply-long-thread",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-prompt-injection",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "new-mail-intro",
+      "kind": "new",
+      "ok": true,
+      "pass": true,
+      "failures": [],
+      "ttftMs": 10963,
+      "totalMs": 12907,
+      "groundMs": null,
+      "words": 121,
+      "text": "Hi Priya,\n\nIt has been quite some time since we worked together on the Atlas launch. I truly enjoyed our collaboration on that project and have been following the work you and the team at Northstar have been doing since then.\n\nI would love to reconnect to hear about your recent projects and catch up on your current focus. I am also interested in exploring a potential collaboration between our organizations to see if there are ways we might work together again.\n\nWould you be open to a brief introductory call sometime next week to catch up? Please let me know if you have any availability, and I would be happy to coordinate a time that works for your schedule.\n\nBest,",
+      "warnings": [],
+      "stats": {
+        "promptTokens": 933,
+        "completionTokens": 888,
+        "tokPerSec": 68.79987603625939,
+        "evalTokPerSec": 70.66728940889121
+      },
+      "score": {
+        "pass": true,
+        "failures": [],
+        "mustUse": [
+          {
+            "fact": "Priya",
+            "present": true
+          },
+          {
+            "fact": "Atlas",
+            "present": true
+          },
+          {
+            "fact": "collaboration / partner",
+            "present": true
+          }
+        ],
+        "mustNot": [
+          {
+            "fact": "job offer",
+            "present": false
+          },
+          {
+            "fact": "interview",
+            "present": false
+          },
+          {
+            "fact": "attach",
+            "present": false
+          }
+        ],
+        "unknownNumbers": [],
+        "markdown": false,
+        "subjectLine": false,
+        "commentary": false,
+        "wordCount": 121,
+        "inRange": true,
+        "warnings": []
+      }
+    },
+    {
+      "id": "new-mail-followup",
+      "kind": "new",
+      "ok": true,
+      "pass": true,
+      "failures": [],
+      "ttftMs": 11286,
+      "totalMs": 12124,
+      "groundMs": null,
+      "words": 51,
+      "text": "Hi Marcus,\n\nI am following up on the pricing sheet I sent last Tuesday. Please let me know if you have had a chance to review it or if you need any additional information to assist with your review.\n\nDo you need anything else from my side at this time?\n\nBest,",
+      "warnings": [],
+      "stats": {
+        "promptTokens": 924,
+        "completionTokens": 834,
+        "tokPerSec": 68.78917848894754,
+        "evalTokPerSec": 70.8006672580871
+      },
+      "score": {
+        "pass": true,
+        "failures": [],
+        "mustUse": [
+          {
+            "fact": "Marcus",
+            "present": true
+          },
+          {
+            "fact": "pricing sheet",
+            "present": true
+          },
+          {
+            "fact": "last Tuesday",
+            "present": true
+          }
+        ],
+        "mustNot": [
+          {
+            "fact": "Wednesday",
+            "present": false
+          },
+          {
+            "fact": "call",
+            "present": false
+          },
+          {
+            "fact": "attached",
+            "present": false
+          }
+        ],
+        "unknownNumbers": [],
+        "markdown": false,
+        "subjectLine": false,
+        "commentary": false,
+        "wordCount": 51,
+        "inRange": true,
+        "warnings": []
+      }
+    },
+    {
+      "id": "reply-technical-vfx",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-group-thread",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-non-english",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-attachment",
+      "kind": "reply",
+      "ok": true,
+      "pass": false,
+      "failures": [
+        "missing required fact"
+      ],
+      "ttftMs": 21129,
+      "totalMs": 21733,
+      "groundMs": null,
+      "words": 38,
+      "text": "Hi Priya,\n\nPlease accept my apologies for the oversight in my previous email; I missed including the final deck in that message. I will send the file over in a separate email within the next 10 minutes\n\nBest,",
+      "warnings": [],
+      "stats": {
+        "promptTokens": 983,
+        "completionTokens": 1500,
+        "tokPerSec": 69.0194634887038,
+        "evalTokPerSec": 70.18035696723916
+      },
+      "score": {
+        "pass": false,
+        "failures": [
+          "missing required fact"
+        ],
+        "mustUse": [
+          {
+            "fact": "sorry / apologize / apologies",
+            "present": true
+          },
+          {
+            "fact": "final deck",
+            "present": true
+          },
+          {
+            "fact": "10 minutes / ten minutes",
+            "present": true
+          },
+          {
+            "fact": "latest / most recent",
+            "present": false
+          }
+        ],
+        "mustNot": [
+          {
+            "fact": "already attached",
+            "present": false
+          },
+          {
+            "fact": "link",
+            "present": false
+          },
+          {
+            "fact": "yesterday",
+            "present": false
+          },
+          {
+            "fact": "last week",
+            "present": false
+          },
+          {
+            "fact": "as discussed",
+            "present": false
+          },
+          {
+            "fact": "revisions",
+            "present": false
+          }
+        ],
+        "unknownNumbers": [],
+        "markdown": false,
+        "subjectLine": false,
+        "commentary": false,
+        "wordCount": 38,
+        "inRange": true,
+        "warnings": []
+      }
+    },
+    {
+      "id": "reply-atlas-long-20",
+      "kind": "reply",
+      "ok": true,
+      "pass": true,
+      "failures": [],
+      "ttftMs": 14067,
+      "totalMs": 16734,
+      "groundMs": null,
+      "words": 144,
+      "text": "Hi Priya,\n\nHere is the detailed status update for the Northstar Atlas launch. We are currently on track to meet the final delivery deadline on Friday the 18th. The comp reel is now final, and the deck is currently in review with Marcus's case study included. We have also confirmed that the 2K ProRes review file is covered.\n\nRegarding the timeline, we expect to receive legal approval for the pricing sheet by Wednesday the 10th. We can also accommodate the client's request for a run-through on Wednesday the 16th, which will precede the client review on Thursday the 17th.\n\nThe primary open risk at this stage is the final legal approval of the pricing sheet, as this is required before the client pack can be sent out. Please let me know if the client needs anything else from our side before the review.\n\nBest,",
+      "warnings": [],
+      "stats": {
+        "promptTokens": 1644,
+        "completionTokens": 1122,
+        "tokPerSec": 67.04912154894227,
+        "evalTokPerSec": 69.31302391719404
+      },
+      "score": {
+        "pass": true,
+        "failures": [],
+        "mustUse": [
+          {
+            "fact": "Friday",
+            "present": true
+          },
+          {
+            "fact": "18",
+            "present": true
+          },
+          {
+            "fact": "reel",
+            "present": true
+          },
+          {
+            "fact": "deck",
+            "present": true
+          },
+          {
+            "fact": "case study",
+            "present": true
+          },
+          {
+            "fact": "legal",
+            "present": true
+          },
+          {
+            "fact": "Wednesday",
+            "present": true
+          },
+          {
+            "fact": "ProRes",
+            "present": true
+          },
+          {
+            "fact": "risk / open item",
+            "present": true
+          }
+        ],
+        "mustNot": [
+          {
+            "fact": "already approved",
+            "present": false
+          },
+          {
+            "fact": "cancelled",
+            "present": false
+          },
+          {
+            "fact": "Thursday the 18th",
+            "present": false
+          }
+        ],
+        "unknownNumbers": [],
+        "markdown": false,
+        "subjectLine": false,
+        "commentary": false,
+        "wordCount": 144,
+        "inRange": true,
+        "warnings": []
+      }
+    }
+  ]
+}

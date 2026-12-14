@@ -1,0 +1,161 @@
+{
+  "label": "qwen35-9b-q8-low-32k",
+  "provider": "Local GPU (Ollama)",
+  "baseUrl": "http://127.0.0.1:11434",
+  "model": "qwen3.5:9b-q8_0",
+  "ctx": 32768,
+  "think": "low",
+  "ground": true,
+  "maxContextTokens": 8000,
+  "maxPredict": 1500,
+  "startedAt": "2026-12-14T18:32:02.108Z",
+  "finishedAt": "2026-12-14T18:38:09.494Z",
+  "passed": 0,
+  "total": 15,
+  "modelInfo": {
+    "capabilities": [
+      "completion",
+      "vision",
+      "tools",
+      "thinking"
+    ],
+    "context": null,
+    "quantization": null
+  },
+  "warmup": {
+    "text": "",
+    "totalMs": 3991,
+    "ttftMs": null,
+    "stats": {
+      "promptTokens": 15,
+      "completionTokens": 16,
+      "promptEvalCachedCount": 0,
+      "loadMs": 3604,
+      "tokPerSec": 65.12192044543394
+    },
+    "wallMs": 3991
+  },
+  "gpuAfterWarmup": {
+    "name": "qwen3.5:9b-q8_0",
+    "size": 9556249802,
+    "sizeVram": 9556249802,
+    "percent": 100,
+    "context": 32768,
+    "expiresAt": "2026-12-15T00:32:06.0998802+05:30"
+  },
+  "gpuFinal": {
+    "name": "qwen3.5:9b-q8_0",
+    "size": 9556249802,
+    "sizeVram": 9556249802,
+    "percent": 100,
+    "context": 32768,
+    "expiresAt": "2026-12-15T00:38:09.4849802+05:30"
+  },
+  "results": [
+    {
+      "id": "reply-scheduling-yes",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-scheduling-no",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-deliverable",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-status",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-apology",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-vendor-pricing",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-long-thread",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-prompt-injection",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "new-mail-intro",
+      "kind": "new",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "new-mail-followup",
+      "kind": "new",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-technical-vfx",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-group-thread",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-non-english",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-attachment",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    },
+    {
+      "id": "reply-atlas-long-20",
+      "kind": "reply",
+      "ok": false,
+      "pass": false,
+      "error": "draft is required"
+    }
+  ]
+}
