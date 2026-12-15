@@ -1438,9 +1438,16 @@
 
   // ---------- Notice and sparkle button ----------
 
-  function showNotice(text) {
-    if (noticeHost) noticeHost.remove();
+  function hideNotice() {
     clearTimeout(noticeTimer);
+    if (noticeHost) {
+      noticeHost.remove();
+      noticeHost = null;
+    }
+  }
+
+  function showNotice(text) {
+    hideNotice();
     noticeHost = document.createElement("div");
     noticeHost.dataset.cc3Host = "notice";
     noticeHost.style.cssText =
@@ -3304,7 +3311,10 @@
       if (panelHost) mountPanel();
     }
     const found = findComposes();
-    if (found.length) lastCompose = found[0];
+    if (found.length) {
+      lastCompose = found[0];
+      if (noticeHost) hideNotice();
+    }
     if (found.length !== lastCount) {
       lastCount = found.length;
       diag.event("scan", {
