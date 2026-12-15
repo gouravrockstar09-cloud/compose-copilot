@@ -1,6 +1,6 @@
 # Compose Copilot v3 — setup
 
-Release **3.1.0**. For the short laptop path, use
+Release **3.2.0**. For the short laptop path, use
 [`START-HERE.md`](START-HERE.md); this file has the full details.
 
 v3 is a drop-in upgrade for v2: it uses the same pinned extension ID and the same
@@ -236,11 +236,21 @@ The draft is never sent automatically.
 | Ollama refuses the extension | Set `OLLAMA_ORIGINS=chrome-extension://lecbibepcmemppkkndglbcbifnfmlglj` and restart Ollama. |
 | CPU draft is slow | It is the last-resort fallback. Use cloud or Local GPU for important or long threads. |
 | Gmail shows two sparkles | v1 and v3 are both loaded; disable one in `chrome://extensions`. |
-| "Compose box not found" in generic mode | Open a reply or new message, then click the toolbar icon -> **Draft on this page** again. |
+| "Compose box not found" in generic/Outlook mode | Open a reply or new message, then click the toolbar icon -> **Draft on this page** again. Use **Report issue** if it still fails. |
 | Enable Roundcube button missing | It appears only on HTTPS pages that are not built-in Roundcube hosts. Reload the tab after enabling. |
 | Panel buttons look unresponsive | Reload the extension in `chrome://extensions`; after an extension update, refresh already-open webmail tabs. |
 
-## 8. Roundcube webmail and generic webmail
+## 8. Outlook Web
+
+**Outlook Web:** open `outlook.cloud.microsoft` (or an older Outlook Web host),
+open a reply or new message, click the toolbar icon, and choose **Draft on this
+page**. The Outlook adapter attaches to the visible message body, excludes the
+`To`/`Cc`/`Bcc` editors and hidden drafts, reads reading-pane messages in
+chronological order, and inserts before the quote/signature boundary. Localized
+Outlook UI is handled with structural fallbacks. This is injected only for the
+current tab via `activeTab`; there is no automatic content script on Outlook.
+
+## 9. Roundcube and generic webmail
 
 The Roundcube adapter is built in for Roundcube 1.6 Elastic compose pages on
 academic `.ac.in` hosts (`https://*.ac.in/*`). It activates only when the
@@ -277,7 +287,20 @@ Generic mode limitations: top frame only; cross-origin iframe editors and
 shadow-DOM/exotic rich editors may not be detected or inserted into; detection is
 best effort. No page-wide scraping is performed.
 
-## 9. Package for the laptop
+## 10. Reporting a site that does not work
+
+Use **Report issue** in the “Compose box not found” notice, the small **Report**
+link in a panel, or **Report a problem on this page** in the toolbar popup. The
+extension collects adapter/detection evidence locally, opens a prefilled GitHub
+issue draft, and leaves submission to you. The report excludes API keys, mail
+text, drafts, subjects, sender/recipient details, input values, prompts and
+settings content. On GitHub you can review/edit the draft (including removing
+the site hostname) before clicking **Submit new issue**.
+
+If the prefilled URL is too large, Compose Copilot opens a local report page
+where you can copy/download the report and open the GitHub issue manually.
+
+## 11. Package for the laptop
 
 From the repo root:
 
@@ -287,7 +310,7 @@ powershell -ExecutionPolicy Bypass -File v3/scripts/package.ps1
 
 The script runs the smoke tests and writes a clean release folder plus:
 
-- `v3/dist/compose-copilot-v3-3.1.0.zip`
+- `v3/dist/compose-copilot-v3-3.2.0.zip`
 - `v3/dist/compose-copilot-v3.zip` (stable name)
 - `v3/dist/SHA256SUMS.txt`
 

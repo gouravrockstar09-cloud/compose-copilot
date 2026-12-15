@@ -19,6 +19,8 @@
     draftRequests: [],
     subjectRequests: 0,
     refineRequests: 0,
+    reports: [],
+    reportRequests: 0,
   };
   window.__fixture = state;
 
@@ -73,6 +75,16 @@
               fallback: false,
             });
           }, 70);
+          return;
+        }
+        if (msg.type === "openIssue") {
+          state.reportRequests += 1;
+          try {
+            state.reports.push(JSON.parse(JSON.stringify(msg.report || null)));
+          } catch {
+            state.reports.push(null);
+          }
+          cb({ ok: true, mode: "issue" });
           return;
         }
         cb({ ok: false, error: `unknown message ${msg.type}` });

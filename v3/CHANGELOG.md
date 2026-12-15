@@ -1,5 +1,40 @@
 # Changelog
 
+## 3.2.0 — 2026-12-15
+
+Outlook Web support and one-click problem reports.
+
+- **Dedicated Outlook Web adapter:** `outlook.cloud.microsoft` (the new primary
+  Microsoft 365 Outlook URL) plus `outlook.office.com`, `outlook.office365.com`,
+  `outlook.live.com`, `outlook.com` and `outlook.office365.us`. Popup injection
+  auto-selects the Outlook profile, with structural fallbacks for localized UI.
+- **Outlook compose detection:** `[contenteditable][role="textbox"]` message body,
+  subject `aria-label`/placeholder variants, recipient-field exclusion for
+  `To`/`Cc`/`Bcc`, docked compose roots, inline replies and pop-out compose
+  windows. Hidden/minimized editors are rejected and listed in diagnostics.
+- **Outlook thread reading:** reads reading-pane `[role="document"]` messages,
+  skips the message list, orders messages oldest -> newest using timestamps, and
+  falls back to the `#appendonsend` / `#divRplyFwdMsg` quoted block inside the
+  editor. Draft-insertion stops before the quote/signature boundary.
+- **One-click report issue:** every panel has a small **Report** link; the
+  no-compose notice has **Report issue** / **Dismiss**; the toolbar popup has
+  **Report a problem on this page**. Clicking report collects adapter
+  diagnostics in memory and opens a prefilled GitHub issue draft, with a local
+  report page fallback if the URL is too large.
+- **Report diagnostics:** adapter/profile, browser/OS, extension version,
+  provider/model flags, site host and route flags, frame info, candidate
+  elements with scores/rejection reasons, thread/session metadata, a sanitized
+  structural DOM outline, and a short event trace. No API keys, email text,
+  drafts, subjects, sender/recipient details, input values, prompts, custom
+  instructions or settings content are collected. The final report is redacted
+  again in the background; hostname can be removed from the GitHub draft before
+  submission.
+- Added `src/report.js` (pure sanitization and issue/ticket builder),
+  `src/diag.js` (in-page diagnostics/blueprint collector),
+  `src/collect-report.js` (popup activeTab collector), and the `report/` page.
+- Added Outlook Web, report-flow, popup-report and report-page fixture/browser
+  tests. Versioned package: `compose-copilot-v3-3.2.0.zip`.
+
 ## 3.1.0 — 2026-12-15
 
 Generic webmail, any-host Roundcube, writing style, variants, subject

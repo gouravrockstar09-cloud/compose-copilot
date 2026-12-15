@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes apply to **v3** (`v3/`, version 3.1.0 and later). v2 and v1 are
+Security fixes apply to **v3** (`v3/`, version 3.2.0 and later). v2 and v1 are
 legacy builds kept in the repository for reference and rollback.
 
 ## What the extension stores
@@ -51,6 +51,18 @@ legacy builds kept in the repository for reference and rollback.
   set, Roundcube site count, and optional local Ollama reachability/model info.
   It contains no API keys, email addresses, mail/thread/draft text, custom
   instruction text, sign-off text, or site hostnames.
+- **Report issue** is user-triggered only. It collects adapter/profile, browser,
+  version, public provider flags, site host/route flags, frame accessibility,
+  candidate element metadata (tag/role/aria-label/placeholder/class/id/rect),
+  thread counts, a structural DOM outline and a short metadata event trace. It
+  never collects API keys, input values, text nodes, mail/thread/draft/subject
+  content, sender/recipient details, prompts, custom instructions or sign-off.
+  The background applies another redaction pass for key/email/long-token/URL
+  patterns before building a GitHub issue draft. Nothing is uploaded by the
+  extension; opening a prefilled GitHub issue requires the user to review and
+  click **Submit new issue** on GitHub. The full report may be held in
+  `chrome.storage.session` (memory only) for the local report page and is
+  cleared when the browser session ends.
 
 ## Key handling
 
@@ -78,13 +90,14 @@ legacy builds kept in the repository for reference and rollback.
   registering, matches only `https://<host>/*_task=mail*`, and unregisters
   scripts and removes permission on Disable/Remove. Stored registrations are
   reconciled on startup/install and stale entries are pruned.
-- Generic webmail (`src/generic.js`) is never a static content script. It is
-  injected by `chrome.scripting.executeScript` only when you click **Draft on
-  this page** in the toolbar popup, using the `activeTab` grant. It skips
-  Gmail/built-in Roundcube and existing adapter hosts, reads only visible compose
-  editors and bounded message/thread regions (never the whole document), and
-  shows a notice instead of UI when no compose box is found. It does not read
-  selected text or run in cross-origin iframes.
+- Generic webmail and the Outlook Web profile (`src/generic.js`) are never static
+  content scripts. They are injected by `chrome.scripting.executeScript` only
+  when you click **Draft on this page** in the toolbar popup, using the
+  `activeTab` grant. The adapter skips Gmail/built-in Roundcube and existing
+  adapter hosts, reads only visible compose editors and bounded message/thread
+  regions (never the whole document), excludes recipient fields, and shows a
+  notice instead of UI when no compose box is found. It does not read selected
+  text or run in cross-origin iframes.
 - All shell panels and the popup use closed shadow roots / DOM APIs and render
   page/model/subject text with `textContent`, not HTML injection. Subject
   suggestions are sanitized to a single plain line and inserted via the input

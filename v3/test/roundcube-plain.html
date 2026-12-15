@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Roundcube plain-text fixture — v2</title>
+    <title>Roundcube plain-text fixture â€” v2</title>
     <style>
       body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #eef2f5; color: #1c2226; }
       .page { width: min(900px, calc(100vw - 40px)); margin: 32px auto; }
@@ -15,7 +15,7 @@
   </head>
   <body>
     <div class="page">
-      <input id="compose-subject" class="subject" value="Re: Atlas launch — final status" />
+      <input id="compose-subject" class="subject" value="Re: Atlas launch â€” final status" />
       <div id="composebodycontainer">
         <textarea id="composebody" spellcheck="false"></textarea>
       </div>
@@ -42,6 +42,8 @@
           subjectRequests: 0,
           failNextDraft: params.has("failDraft"),
           failNextSubject: params.has("failSubject"),
+          reports: [],
+          reportRequests: 0,
         };
         window.__fixture = state;
 
@@ -72,6 +74,14 @@
                   }
                   cb({ ok: true, subject: "Atlas launch final status", provider: "OpenCode Go", model: "hy4-flash", fallback: false });
                 }, 60);
+              } else if (msg.type === "openIssue") {
+                state.reportRequests += 1;
+                try {
+                  state.reports.push(JSON.parse(JSON.stringify(msg.report || null)));
+                } catch {
+                  state.reports.push(null);
+                }
+                cb({ ok: true, mode: "issue" });
               } else cb({ ok: false, error: "unknown" });
             },
             openOptionsPage() {},
@@ -131,8 +141,10 @@
       })();
     </script>
     <script src="open-shadow.js"></script>
+    <script src="../src/diag.js"></script>
     <script src="../src/roundcube-main.js"></script>
     <script src="open-shadow.js"></script>
+    <script src="../src/diag.js"></script>
     <script src="../src/roundcube.js"></script>
   </body>
 </html>

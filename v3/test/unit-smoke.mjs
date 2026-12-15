@@ -13,6 +13,18 @@ import {
   importSettings,
   publicStatus,
 } from "../src/settings.js";
+import {
+  buildGitHubIssueUrl,
+  buildIssueDraft,
+  buildIssueUrl,
+  ISSUE_URL_LIMIT,
+  parseBrowser,
+  redactDeep,
+  redactText,
+  sanitizeHost,
+  sanitizeReport,
+  sanitizeUrl,
+} from "../src/report.js";
 
 const messages = buildDraftMessages({
   kind: "reply",
@@ -272,6 +284,206 @@ const gpuStatus = publicStatus({ ...current, activeProvider: "ollamaGpu" });
 assert.equal(gpuStatus.local, true);
 assert.equal(gpuStatus.supportsVariants, true);
 assert.ok(PROVIDER_DEFS.custom);
+
+// ---------- v3.2 issue report sanitization ----------
+
+const reportKey = "oc_sk_" + "r".repeat(24);
+assert.equal(redactText(`key ${reportKey}`).includes(reportKey), false);
+assert.match(redactText("mail priya@example.com"), /\[redacted-email\]/);
+assert.equal(
+  redactText("link https://mail.example.org/inbox/abc123?token=secret"),
+  "link https://mail.example.org/inbox/abc123"
+);
+assert.equal(sanitizeHost("https://Mail.Example.org:443/path"), "mail.example.org");
+assert.equal(sanitizeHost("not a host!"), "notahost");
+assert.equal(sanitizeUrl("https://mail.example.org/very/long/path?q=secret"), "https://mail.example.org/very/long/path");
+assert.deepEqual(parseBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36"), {
+  name: "Chrome",
+  major: "159",
+  os: "Windows",
+});
+const deepRedacted = redactDeep({
+  apiKey: reportKey,
+  note: `email priya@example.com`,
+  nested: { authorization: "Bearer abcdefghijklmnop", ok: true },
+});
+assert.equal(JSON.stringify(deepRedacted).includes(reportKey), false);
+assert.equal(JSON.stringify(deepRedacted).includes("priya@example.com"), false);
+assert.equal(deepRedacted.nested.authorization, undefined);
+
+const rawReport = {
+  schema: 1,
+  source: "panel",
+  symptom: "compose_not_found",
+  adapter: "outlook",
+  profile: "outlook",
+  extension: {
+    version: "3.2.0",
+    browser: { name: "Chrome", major: "159", os: "Windows" },
+  },
+  site: {
+    host: "outlook.cloud.microsoft",
+    lang: "en",
+    routeFlags: { taskMail: false, composeDeeplink: false },
+    frames: [{ src: "https://outlook.cloud.microsoft/mail/", sameOrigin: true, accessible: true }],
+  },
+  provider: { apiKey: reportKey },
+  user: {
+    whatHappened: `Tried to draft. Contact priya@example.com with ${reportKey}`,
+    expected: "The sparkle should appear.",
+  },
+  detection: {
+    composeRootMatched: "div#docking_InitVisiblePart_0",
+    subject: { found: true, blank: false, selector: 'input[aria-label="Subject"]' },
+    sendButtonFound: true,
+    thread: {
+      source: "messages",
+      messageCount: 2,
+      chars: 500,
+      draftSoFarChars: 0,
+      quoteBoundary: "appendonsend",
+    },
+    candidates: [
+      {
+        selector: 'div[role="textbox"][aria-label="Message body"]',
+        tag: "div",
+        role: "textbox",
+        ariaLabel: "Message body",
+        contenteditable: true,
+        score: 90,
+        accepted: true,
+        reasons: ["profile_outlook", "near_subject"],
+        rect: { w: 800, h: 240 },
+      },
+      {
+        selector: 'div[aria-label="To"]',
+        tag: "div",
+        ariaLabel: "To",
+        contenteditable: true,
+        score: 0,
+        accepted: false,
+        reasons: ["recipient_field"],
+      },
+    ],
+  },
+  session: {
+    state: "idle",
+    editorKind: "contenteditable",
+    insertAttempted: false,
+    messageCount: 2,
+    lastError: `bad ${reportKey}`,
+  },
+  dom: {
+    root: {
+      tag: "div",
+      id: "docking_InitVisiblePart_0",
+      role: "dialog",
+      visible: true,
+      children: [
+        {
+          tag: "div",
+          role: "textbox",
+          ariaLabel: "Message body",
+          contenteditable: true,
+          visible: true,
+          rect: { w: 800, h: 240 },
+        },
+        {
+          tag: "div",
+          ariaLabel: "To",
+          contenteditable: true,
+          visible: true,
+        },
+      ],
+    },
+  },
+  trace: [
+    { t: 10, event: "boot.compose_found", count: 1 },
+    { t: 20, event: "panel.open", kind: "reply", messages: 2 },
+  ],
+};
+const cleanReport = sanitizeReport(rawReport, {
+  version: "3.2.0",
+  permissions: ["storage", "activeTab", "scripting"],
+  provider: {
+    id: "opencode",
+    label: "OpenCode",
+    mode: "cloud",
+    model: "big-pickle",
+    configured: true,
+    fallbackEnabled: true,
+    groundDrafts: true,
+    supportsVariants: true,
+  },
+});
+const cleanText = JSON.stringify(cleanReport);
+assert.equal(cleanText.includes(reportKey), false);
+assert.equal(cleanText.includes("priya@example.com"), false);
+assert.match(cleanReport.user.whatHappened, /\[redacted-email\]/);
+assert.equal(cleanReport.adapter, "outlook");
+assert.equal(cleanReport.site.host, "outlook.cloud.microsoft");
+assert.equal(cleanReport.detection.candidates[1].reasons[0], "recipient_field");
+assert.deepEqual(cleanReport.extension.permissions, [
+  "storage",
+  "activeTab",
+  "scripting",
+]);
+assert.equal(cleanReport.provider.id, "opencode");
+assert.equal(cleanReport.provider.apiKey, undefined);
+assert.ok(cleanReport.trace.length >= 2);
+assert.ok(cleanReport.dom.root.children.length >= 2);
+
+const issueDraft = buildIssueDraft(cleanReport);
+assert.match(issueDraft.title, /Outlook Web/);
+assert.match(issueDraft.title, /outlook\.cloud\.microsoft/);
+assert.match(issueDraft.body, /### Detection/);
+assert.match(issueDraft.body, /recipient_field/);
+assert.match(issueDraft.body, /### DOM outline/);
+assert.match(issueDraft.body, /appendonsend/);
+assert.match(issueDraft.body, /No API keys/);
+assert.equal(issueDraft.body.includes(reportKey), false);
+assert.equal(issueDraft.body.includes("priya@example.com"), false);
+
+const issueUrl = buildIssueUrl(cleanReport);
+assert.ok(issueUrl.url);
+assert.ok(issueUrl.url.startsWith("https://github.com/gouravrockstar09-cloud/compose-copilot/issues/new?"));
+assert.ok(issueUrl.url.length <= ISSUE_URL_LIMIT);
+assert.equal(issueUrl.url.includes(reportKey), false);
+assert.equal(issueUrl.url.includes("priya%40example.com"), false);
+assert.match(
+  decodeURIComponent(issueUrl.url),
+  /Site: `outlook\.cloud\.microsoft`/
+);
+assert.equal(
+  buildGitHubIssueUrl("Title", "Body"),
+  "https://github.com/gouravrockstar09-cloud/compose-copilot/issues/new?title=Title&body=Body"
+);
+
+const hugeReport = sanitizeReport(
+  {
+    ...rawReport,
+    detection: {
+      ...rawReport.detection,
+      candidates: Array.from({ length: 24 }, (_, i) => ({
+        selector: `div[role="textbox"][aria-label="Message body ${i} ${"x".repeat(120)}"]`,
+        tag: "div",
+        ariaLabel: `Message body ${i} ${"x".repeat(120)}`,
+        contenteditable: true,
+        score: 10,
+        accepted: false,
+        reasons: ["below_threshold", "hidden"],
+      })),
+    },
+    user: { whatHappened: "x".repeat(1000), expected: "y".repeat(1000) },
+  },
+  { version: "3.2.0", provider: { id: "opencode", label: "OpenCode", mode: "cloud", model: "x" } }
+);
+const hugeUrl = buildIssueUrl(hugeReport);
+if (hugeUrl.url) {
+  assert.ok(hugeUrl.url.length <= ISSUE_URL_LIMIT);
+} else {
+  assert.equal(hugeUrl.truncated, true);
+}
 
 const model = normalizeModel({
   id: "x",

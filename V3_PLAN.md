@@ -1,10 +1,11 @@
 # Compose Copilot v3 — Local GPU
 
 Date: 2026-12-15
-Status: **3.0.1 implemented** — Local GPU provider, GPU setup, three-tier
+Status: **3.2.0 implemented** — Local GPU provider, GPU setup, three-tier
 fallback, bake-off, tests and security hardening. The follow-up generic webmail,
-any-host Roundcube and writing-tooling release is planned and tracked in
-[`V31_PLAN.md`](V31_PLAN.md).
+any-host Roundcube and writing-tooling release is tracked in
+[`V31_PLAN.md`](V31_PLAN.md); v3.2 adds a dedicated Outlook Web profile and
+one-click issue reports (see [`v3/CHANGELOG.md`](v3/CHANGELOG.md)).
 Scope: add local GPU drafting to v2's cloud and Local CPU paths without breaking
 the v2 release.
 

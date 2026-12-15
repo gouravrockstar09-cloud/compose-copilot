@@ -5,12 +5,15 @@ Chrome Manifest V3 extension that reads the thread you are replying to, turns on
 line of intent into a draft, and inserts it only when you click **Insert**. No
 Gmail API, no OAuth, no auto-send.
 
-**Current release: v3.1.0** (in [`v3/`](v3/)) — generic webmail, any-host Roundcube, custom instructions/sign-off, draft variants, blank-subject suggestions, toolbar popup, export/import without keys, and diagnostics. v2 1.0.0 remains in [`v2/`](v2/), and v1 stays frozen at the repository root.
+**Current release: v3.2.0** (in [`v3/`](v3/)) — dedicated Outlook Web support, one-click issue reports, generic webmail, any-host Roundcube, custom instructions/sign-off, draft variants, blank-subject suggestions, toolbar popup, export/import without keys, and diagnostics. v2 1.0.0 remains in [`v2/`](v2/), and v1 stays frozen at the repository root.
 
 ## What it does
 
 - **Gmail** reply and new-mail drafting with an inline sparkle, one-line intent,
   preview panel, Insert, Undo, signatures, and tone/length chips.
+- **Outlook Web**: dedicated adapter for `outlook.cloud.microsoft` and older
+  Outlook Web hosts, with recipient-field exclusion, reading-pane thread
+  extraction and quote/signature-safe insertion.
 - **Roundcube webmail** reply and new-mail drafting on built-in academic
   `.ac.in` hosts, plus any HTTPS Roundcube host you enable per site from the
   toolbar popup. The nested quote is read as the full thread.
@@ -30,6 +33,11 @@ Gmail API, no OAuth, no auto-send.
   first, then Local CPU; a Local GPU failure also falls back to Local CPU.
 - **Backup and diagnostics**: export/import settings without API keys; Sites
   card; copy a diagnostics report with no keys, mail text or custom instructions.
+- **Easy problem reports**: a **Report** link in every panel, **Report issue** on
+  the no-compose notice, and **Report a problem on this page** in the popup open
+  a prefilled GitHub issue draft with adapter/detection/DOM evidence. Reports
+  contain no keys, mail text, drafts, subjects or sender/recipient details, and
+  nothing is submitted until you click on GitHub.
 - **No auto-send** and no mail-content logging.
 
 ## Providers
@@ -87,9 +95,10 @@ release.
 ```
 manifest.json, src/, icons/, test/   v1: local-only Gmail extension (frozen)
 v2/                                  v2 1.0.0: cloud + Local CPU + Roundcube
-v3/                                  v3 3.1.0: generic webmail, any-host Roundcube, style, variants
-  src/                               background, providers, Gmail + Roundcube + generic shells
-  popup/                             toolbar popup (activeTab injection, site toggle)
+v3/                                  v3 3.2.0: Outlook Web, issue reports, generic webmail, style
+  src/                               background, providers, Gmail + Roundcube + generic/Outlook shells
+  popup/                             toolbar popup (activeTab injection, site toggle, report)
+  report/                            local report review/download and GitHub issue draft
   options/                           setup page with Local GPU controls, style, sites, backup
   setup-gpu.cmd, setup/              Windows GPU setup
   setup-local.cmd, setup/            Windows Local CPU setup
@@ -100,6 +109,7 @@ eval/                                fixtures, scoring, cloud/CPU/GPU lab result
 V2_PLAN.md                           v2 design, review and release notes
 V3_PLAN.md                           v3 design, bake-off and GitHub landscape
 V31_PLAN.md                          v3.1 design: popup, generic webmail, any-host Roundcube, style
+V32 release                          Outlook Web + prefilled issue reports (see changelog)
 SECURITY.md                          security, privacy and data-flow model
 V1_README.md                         original v1 README
 ```
@@ -125,6 +135,8 @@ Lab results and methodology are in [`eval/`](eval/); the GPU bake-off is
 
 ## Roadmap
 
+- **v3.2 shipped:** dedicated Outlook Web adapter, one-click prefilled issue
+  reports with sanitized diagnostics, local report fallback.
 - **v3.1 shipped:** toolbar popup, generic webmail adapter, any-host Roundcube,
   custom instructions + sign-off, on-demand variants, blank-subject suggestions,
   Retry/shortcuts, settings export/import, Sites card and diagnostics.

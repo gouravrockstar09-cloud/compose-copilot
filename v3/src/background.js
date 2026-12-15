@@ -23,6 +23,12 @@ import { ensureSignoff, sanitizeDraft, sanitizeSubject } from "./sanitize.js";
 import * as openai from "./providers/openai-compatible.js";
 import * as ollama from "./providers/ollama.js";
 import { friendlyError, isNetworkError, ProviderError } from "./providers/errors.js";
+import {
+  buildIssueDraft,
+  buildIssueUrl,
+  FULL_LAYOUT,
+  sanitizeReport,
+} from "./report.js";
 
 function wordCount(text) {
   return (String(text || "").match(/\S+/g) || []).length;
@@ -783,7 +789,8 @@ async function registerRoundcubeSite(origin) {
         sameMatch(shell) &&
         main.world === "MAIN" &&
         main.js?.[0] === "src/roundcube-main.js" &&
-        shell.js?.[0] === "src/roundcube.js"
+        shell.js?.[0] === "src/diag.js" &&
+        shell.js?.[1] === "src/roundcube.js"
       ) {
         return;
       }
@@ -809,7 +816,7 @@ async function registerRoundcubeSite(origin) {
     {
       id: ids.shell,
       matches,
-      js: ["src/roundcube.js"],
+      js: ["src/diag.js", "src/roundcube.js"],
       runAt: "document_idle",
       allFrames: true,
       persistAcrossSessions: true,
@@ -837,7 +844,7 @@ async function injectRoundcubeIntoTab(tabId) {
     });
     await chrome.scripting.executeScript({
       target: { tabId, allFrames: true },
-      files: ["src/roundcube.js"],
+      files: ["src/diag.js", "src/roundcube.js"],
     });
   } catch {
     /* User can reload the tab if immediate injection is not possible. */
@@ -947,6 +954,20 @@ async function buildDiagnostics(settings, { checkOllama = false } = {}) {
     }
   }
   return report;
+}
+
+function reportProviderSummary(settings) {
+  const status = publicStatus(settings);
+  return {
+    id: status.provider,
+    label: status.providerLabel,
+    mode: status.local ? "local" : "cloud",
+    model: status.model,
+    configured: status.configured,
+    fallbackEnabled: status.fallbackEnabled,
+    groundDrafts: Boolean(settings?.groundDrafts),
+    supportsVariants: status.supportsVariants,
+  };
 }
 
 async function handleWarmup({ settings, payload, signal, post }) {
@@ -1090,6 +1111,46 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: true, report });
     })().catch((err) =>
       sendResponse({ ok: false, error: err?.message || "Diagnostics failed." })
+    );
+    return true;
+  }
+
+  if (msg?.type === "openIssue") {
+    (async () => {
+      const settings = await loadSettings();
+      const manifest = chrome.runtime.getManifest?.() || {};
+      const report = sanitizeReport(msg.report || {}, {
+        version: manifest.version || "",
+        permissions: manifest.permissions || [],
+        provider: reportProviderSummary(settings),
+      });
+      const issue = buildIssueUrl(report);
+      const full = buildIssueDraft(report, FULL_LAYOUT);
+      try {
+        if (chrome.storage?.session?.set) {
+          await chrome.storage.session.set({
+            cc3_last_report: report,
+            cc3_last_issue: full,
+          });
+        }
+      } catch {
+        /* session storage unavailable: still open the tab */
+      }
+      let url = issue.url;
+      let mode = "issue";
+      if (!url) {
+        url = chrome.runtime.getURL("report/report.html");
+        mode = "report";
+      }
+      try {
+        await chrome.tabs.create({ url });
+      } catch {
+        sendResponse({ ok: false, error: "Could not open a tab for the report." });
+        return;
+      }
+      sendResponse({ ok: true, mode, truncated: Boolean(issue.truncated) });
+    })().catch(() =>
+      sendResponse({ ok: false, error: "Could not prepare the issue report." })
     );
     return true;
   }

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compose Copilot — Problem report</title>
+    <link rel="stylesheet" href="report.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">✦</span>
+        <span>Compose Copilot</span>
+        <span class="version">Problem report</span>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="card">
+        <h1>Review and share this report</h1>
+        <p class="hint">
+          This report was generated locally. It contains no API keys, email text,
+          drafts, subjects, sender/recipient details, or settings content. You can
+          edit the title or body below before opening the GitHub issue.
+        </p>
+        <p id="site-note" class="hint"></p>
+        <label class="field">
+          <span>Issue title</span>
+          <input id="title" type="text" maxlength="180" spellcheck="false" />
+        </label>
+        <label class="field">
+          <span>Issue body</span>
+          <textarea id="body" rows="20" spellcheck="false"></textarea>
+        </label>
+        <div class="actions">
+          <button id="open-issue" class="btn primary" type="button">Open GitHub issue</button>
+          <button id="copy-report" class="btn" type="button">Copy report</button>
+          <button id="download-json" class="btn" type="button">Download JSON</button>
+        </div>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+    <script type="module" src="report.js"></script>
+  </body>
+</html>

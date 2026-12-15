@@ -7,7 +7,11 @@
     return;
   }
 
-  const hostName = location.hostname.toLowerCase();
+  const hostName = (globalThis.__cc3FixtureHost || location.hostname).toLowerCase();
+  const isOutlookWeb = /^(?:outlook\.cloud\.microsoft|outlook\.com|outlook\.live\.com|outlook\.office\.com|outlook\.office365\.com|outlook\.office365\.us)$/i.test(
+    hostName
+  );
+  const adapterName = isOutlookWeb ? "outlook" : "generic";
   const isBuiltInHost =
     hostName === "mail.google.com" ||
     hostName === "ac.in" ||
@@ -39,18 +43,21 @@
   const PROFILES = [
     {
       name: "outlook",
-      test: /(^|\.)outlook\.(com|office\.com|office365\.com|live\.com)$/i,
+      test: /^(?:outlook\.cloud\.microsoft|outlook\.com|outlook\.live\.com|outlook\.office\.com|outlook\.office365\.com|outlook\.office365\.us)$/i,
       compose: [
-        'div[contenteditable="true"][role="textbox"][aria-label*="Message body" i]',
-        '[data-testid="compose-body"] [contenteditable="true"]',
-        'div[contenteditable="true"][aria-label*="Message" i]',
+        '[contenteditable="true"][role="textbox"][aria-label*="Message body" i]',
+        '[contenteditable="true"][aria-label*="Message body" i]',
+        '[role="textbox"][aria-label*="Message body" i]',
+        '[id^="docking_InitVisiblePart_"] [contenteditable="true"][role="textbox"]',
+        '[id^="docking_InitVisiblePart_"] [contenteditable="true"]',
       ],
       subject: [
-        'input[placeholder*="Subject" i]',
         'input[aria-label*="Subject" i]',
+        'input[placeholder*="Add a subject" i]',
+        'input[placeholder*="Subject" i]',
         'input[data-testid*="subject" i]',
       ],
-      messages: ['[role="article"]', '[data-testid*="message" i]'],
+      messages: ['[role="document"]'],
     },
     {
       name: "proton",
@@ -110,6 +117,28 @@
   ];
 
   const profile = PROFILES.find((p) => p.test.test(hostName)) || null;
+  const pageDiag = globalThis.__cc3PageDiag || null;
+  const noopDiag = {
+    adapter: adapterName,
+    profile: profile?.name || "",
+    event() {},
+    setDetection() {},
+    mergeDetection() {},
+    setSession() {},
+    snapshot() {
+      return {
+        adapter: adapterName,
+        profile: profile?.name || "",
+        detection: {},
+        session: {},
+        trace: [],
+      };
+    },
+  };
+  const diag =
+    pageDiag?.createSession?.({ adapter: adapterName, profile: profile?.name || "" }) ||
+    noopDiag;
+  window.__cc3Diag = diag;
 
   const EDITABLE_SELECTOR = [
     '[contenteditable="true"][role="textbox"]',
@@ -135,9 +164,13 @@
   ].join(",");
 
   const SIGNATURE_IN_EDITOR =
-    '[class*="signature" i], [data-signature], #signature, [aria-label*="signature" i]';
+    '[class*="signature" i], [data-signature], #signature, [id*="signature" i], [aria-label*="signature" i]';
   const QUOTE_IN_EDITOR =
     'blockquote, [class*="gmail_quote" i], [class*="quote" i]';
+  const OUTLOOK_QUOTE_SELECTOR =
+    '#appendonsend, [id$="appendonsend" i], [id*="divRplyFwdMsg" i], blockquote, [class*="gmail_quote" i], [class*="quote" i]';
+  const OUTLOOK_QUOTE_BOUNDARY_SELECTOR =
+    '#appendonsend, [id$="appendonsend" i], [id*="divRplyFwdMsg" i]';
   const GENERIC_SUBJECT =
     'input[name*="subject" i], input[aria-label*="Subject" i], input[placeholder*="Subject" i], input[class*="subject" i], input[id*="subject" i]';
   const NOTICE_TEXT =
@@ -174,9 +207,13 @@
     }
     [hidden]{display:none!important}
     button{font:inherit;color:inherit;cursor:pointer}
-    .head{display:flex;align-items:center;gap:8px;margin:0 0 8px}
-    .title{font-weight:600;font-size:13px}
-    .badge{margin-left:auto;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    .head{display:flex;align-items:center;gap:6px;margin:0 0 8px}
+    .title{font-weight:600;font-size:13px;white-space:nowrap}
+    .report-link{margin-left:auto;padding:1px 2px;border:0;background:transparent;color:var(--mut);
+      font-size:11px;text-decoration:underline;white-space:nowrap}
+    .report-link:hover{color:var(--fg)}
+    .report-link:disabled{opacity:.5;cursor:default}
+    .badge{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
       font-size:11px;color:var(--mut);background:transparent;border:1px solid var(--line);border-radius:999px;padding:1px 7px}
     .badge:hover{background:var(--chip);color:var(--fg)}
     .intent{box-sizing:border-box;width:100%;min-height:34px;max-height:96px;resize:none;overflow:hidden;padding:6px 8px;
@@ -211,14 +248,26 @@
 
   const NOTICE_CSS = `
     :host{all:initial}
-    .n{position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:360px;padding:10px 12px;
+    [hidden]{display:none!important}
+    .n{position:fixed;right:16px;bottom:16px;z-index:2147483647;width:min(360px,calc(100vw - 32px));padding:10px 12px;
       border-radius:9px;background:#1c2226;color:#fff;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
       box-shadow:0 8px 26px rgba(0,0,0,.28)}
-    @media (prefers-color-scheme:dark){.n{background:#e6eaed;color:#1c2226}}`;
+    @media (prefers-color-scheme:dark){.n{background:#e6eaed;color:#1c2226}}
+    .msg{font-size:13px}
+    .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+    .nb{padding:4px 10px;border:1px solid rgba(127,127,127,.5);border-radius:6px;background:transparent;color:inherit;
+      font:inherit;font-size:12px;cursor:pointer}
+    .nb:hover{background:rgba(127,127,127,.16)}
+    .nb.primary{background:#0a6b66;border-color:#0a6b66;color:#fff;font-weight:600}
+    .nb.primary:hover{background:#0e7c75}
+    .nb:disabled{opacity:.55;cursor:default}
+    .nstatus{min-height:16px;margin-top:6px;font-size:11.5px;opacity:.85}`;
 
   const buttons = new Map();
   const lastIntent = new WeakMap();
   let lastCount = -1;
+  let lastCandidateReport = [];
+  let lastCompose = null;
   let noticeHost = null;
   let noticeTimer = null;
 
@@ -280,6 +329,7 @@
     subjectLoading: false,
     retryAction: null,
     previousFocus: null,
+    reportSymptom: "manual_report",
   };
 
   // ---------- DOM helpers ----------
@@ -360,6 +410,36 @@
     );
   }
 
+  function isRecipientField(el) {
+    if (!el) return false;
+    const aria = String(el.getAttribute?.("aria-label") || "").trim();
+    if (/^(?:to|cc|bcc)(?:\b|[,:])/i.test(aria)) return true;
+    if (/^(?:para|an|à|destinataire|destinatario)(?:\b|[,:])/i.test(aria)) {
+      return true;
+    }
+    if (/\brecipient\b/i.test(aria)) return true;
+    const role = String(el.getAttribute?.("role") || "").toLowerCase();
+    if (role === "combobox" || el.closest?.('[role="combobox"]')) return true;
+    if (
+      el.getAttribute?.("aria-autocomplete") ||
+      /listbox/i.test(el.getAttribute?.("aria-haspopup") || "")
+    ) {
+      return true;
+    }
+    const hay = [
+      el.getAttribute?.("id"),
+      el.getAttribute?.("class"),
+      el.getAttribute?.("name"),
+      el.getAttribute?.("data-testid"),
+      el.getAttribute?.("placeholder"),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return /(?:picker|recipient|tokenfield|to[-_]?field|addressfield|ms-BasePicker)/i.test(
+      hay
+    );
+  }
+
   function isForwardSubject(subject) {
     return /^\s*fwd?\s*:/i.test(subject || "");
   }
@@ -391,6 +471,39 @@
     );
   }
 
+  function findOutlookSubjectFallback(editor) {
+    if (!editor) return null;
+    let node = editor;
+    for (let i = 0; i < 9 && node; i += 1) {
+      if (node.querySelectorAll) {
+        let inputs = [];
+        try {
+          inputs = Array.from(node.querySelectorAll("input"));
+        } catch {
+          inputs = [];
+        }
+        for (const el of inputs) {
+          if (!(el instanceof HTMLInputElement)) continue;
+          if (el.disabled || el.readOnly || el.type === "hidden") continue;
+          if (
+            ["checkbox", "radio", "search", "file", "submit", "button"].includes(
+              el.type
+            )
+          ) {
+            continue;
+          }
+          if (!isVisible(el)) continue;
+          if (isRecipientField(el) || isSearchLike(el)) continue;
+          if (el.closest?.('[role="listbox"], [role="option"]')) continue;
+          return el;
+        }
+      }
+      if (node === document.body || node === document.documentElement) break;
+      node = node.parentElement;
+    }
+    return null;
+  }
+
   function findSubjectFor(editor) {
     if (!editor) return null;
     let node = editor;
@@ -400,6 +513,7 @@
       if (node === document.body || node === document.documentElement) break;
       node = node.parentElement;
     }
+    if (isOutlookWeb) return findOutlookSubjectFallback(editor);
     return null;
   }
 
@@ -425,11 +539,66 @@
     return limit;
   }
 
+  function earlierNode(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? a : b;
+  }
+
+  function outlookQuoteBoundary(editor) {
+    if (!editor?.querySelector) return null;
+    return (
+      editor.querySelector(OUTLOOK_QUOTE_SELECTOR) ||
+      editor.querySelector(QUOTE_IN_EDITOR)
+    );
+  }
+
+  function outlookQuoteMarker(editor) {
+    if (!editor) return "none";
+    if (editor instanceof HTMLTextAreaElement) {
+      const value = String(editor.value || "");
+      if (/(?:^|\n)(?:On [^\n]{5,300} wrote:|From:\s)/i.test(value)) {
+        return "text_quote";
+      }
+      return "none";
+    }
+    if (editor.querySelector('#appendonsend, [id$="appendonsend" i]')) {
+      return "appendonsend";
+    }
+    if (editor.querySelector('[id*="divRplyFwdMsg" i]')) {
+      return "divRplyFwdMsg";
+    }
+    if (editor.querySelector(QUOTE_IN_EDITOR)) return "quote";
+    return "none";
+  }
+
+  function outlookStopNode(editor) {
+    if (!editor?.querySelector) return null;
+    const quote = outlookQuoteBoundary(editor);
+    const signature = editor.querySelector(SIGNATURE_IN_EDITOR);
+    return earlierNode(quote, signature);
+  }
+
   function readDraftSoFar(editor) {
     if (!editor) return "";
     if (editor instanceof HTMLTextAreaElement) {
       const value = String(editor.value || "");
       return normalizeText(value.slice(0, draftTextLimit(value)));
+    }
+    if (isOutlookWeb) {
+      const stop = outlookStopNode(editor);
+      let text = "";
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        if (stop && editor.contains(stop)) range.setEndBefore(stop);
+        text = normalizeText(range.toString());
+      } catch {
+        text = "";
+      }
+      const placeholder = editor.getAttribute("data-placeholder");
+      if (placeholder && text === normalizeText(placeholder)) return "";
+      return text;
     }
     const clone = editor.cloneNode(true);
     clone
@@ -444,15 +613,10 @@
   }
 
   function editorStopNode(editor) {
+    if (isOutlookWeb) return outlookStopNode(editor);
     const quote = editor.querySelector(QUOTE_IN_EDITOR);
     const signature = editor.querySelector(SIGNATURE_IN_EDITOR);
-    if (quote && signature) {
-      return quote.compareDocumentPosition(signature) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-        ? quote
-        : signature;
-    }
-    return quote || signature;
+    return earlierNode(quote, signature);
   }
 
   // ---------- Thread extraction ----------
@@ -712,7 +876,191 @@
     return { from: "Quoted thread (newest first)", date: "", text };
   }
 
+  function outlookMessageContainer(node, editor) {
+    let container = node;
+    for (let i = 0; i < 5 && container.parentElement; i += 1) {
+      const parent = container.parentElement;
+      if (!parent || parent === document.body || parent === document.documentElement) {
+        break;
+      }
+      if (parent.contains(editor)) break;
+      let docs = 0;
+      try {
+        docs = parent.querySelectorAll('[role="document"]').length;
+      } catch {
+        docs = 1;
+      }
+      if (docs > 1) break;
+      container = parent;
+      if (
+        container.querySelector(
+          'time, [datetime], [class*="sender" i], [class*="from" i], [aria-label*="from" i], [data-testid*="sender" i]'
+        )
+      ) {
+        break;
+      }
+    }
+    return container;
+  }
+
+  function outlookMessageHeader(container) {
+    const base = messageHeader(container);
+    let from = base.from;
+    let date = base.date;
+    if (from === "Message" || !date) {
+      const header = container.querySelector(
+        '[role="heading"], h1, h2, h3, h4, [class*="header" i], [data-testid*="header" i]'
+      );
+      const text = normalizeText(header?.innerText || header?.textContent || "");
+      const fm = text.match(/^\s*From:\s*(.+)$/im);
+      const dm = text.match(/^\s*(?:Sent|Date):\s*(.+)$/im);
+      if (fm && from === "Message") {
+        from = fm[1].split(/\s{2,}|<|\(/)[0].trim().slice(0, 120) || from;
+      }
+      if (!date && dm) date = dm[1].trim().slice(0, 80);
+      if (!date) {
+        const dm2 = text.match(
+          /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,\s*\d{4})?/i
+        );
+        if (dm2) date = dm2[0];
+      }
+    }
+    const timeEl = container.querySelector("time[datetime], time, [datetime]");
+    const tsRaw = timeEl?.getAttribute?.("datetime") || date;
+    const parsed = tsRaw ? Date.parse(tsRaw) : NaN;
+    return {
+      from: from || "Message",
+      date,
+      ts: Number.isFinite(parsed) ? parsed : null,
+    };
+  }
+
+  function outlookMessageNodes(editor) {
+    let nodes = [];
+    try {
+      nodes = Array.from(document.querySelectorAll('[role="document"]'));
+    } catch {
+      return [];
+    }
+    const composeRoot =
+      editor?.closest?.(
+        '[id^="docking_InitVisiblePart_"], [role="dialog"], [class*="compose" i], [data-testid*="compose" i]'
+      ) || null;
+    const picked = [];
+    const seen = new Set();
+    for (const node of nodes) {
+      if (isOwnElement(node) || !isVisible(node)) continue;
+      if (node === editor || node.contains(editor) || editor?.contains(node)) continue;
+      if (composeRoot && composeRoot.contains(node)) continue;
+      if (
+        node.closest?.(
+          '[role="listbox"], [role="option"], [role="complementary"], [id^="docking_InitVisiblePart_"]'
+        )
+      ) {
+        continue;
+      }
+      const text = extractMessageText(node, editor);
+      if (text.length < 20) continue;
+      const key = text.slice(0, 400);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const container = outlookMessageContainer(node, editor);
+      const header = outlookMessageHeader(container);
+      picked.push({
+        node,
+        text,
+        from: header.from,
+        date: header.date,
+        ts: header.ts,
+      });
+    }
+    if (picked.length >= 2 && picked.every((item) => item.ts !== null)) {
+      picked.sort((a, b) => a.ts - b.ts);
+    }
+    let budget = CFG.maxContextTokens * 4;
+    const kept = [];
+    for (let i = picked.length - 1; i >= 0; i -= 1) {
+      const item = picked[i];
+      if (item.text.length > budget) {
+        if (!kept.length) {
+          kept.unshift({ ...item, text: item.text.slice(-budget) });
+        }
+        break;
+      }
+      budget -= item.text.length;
+      kept.unshift(item);
+      if (kept.length >= 12) break;
+    }
+    return kept.map((item) => ({
+      from: item.from,
+      date: item.date,
+      text: item.text,
+    }));
+  }
+
+  function outlookQuoteMessage(editor) {
+    if (!editor) return null;
+    if (editor instanceof HTMLTextAreaElement) {
+      const value = String(editor.value || "");
+      const match = /(?:^|\n)((?:On [^\n]{5,300} wrote:|From:\s)[\s\S]*)$/i.exec(
+        value
+      );
+      if (!match) return null;
+      const text = normalizeText(match[1].replace(/^\s*>\s?/gm, "")).slice(
+        0,
+        6000
+      );
+      if (text.length < 20) return null;
+      return { from: "Quoted thread (newest first)", date: "", text };
+    }
+    const marker = editor.querySelector('#appendonsend, [id$="appendonsend" i]');
+    if (marker && editor.contains(marker)) {
+      try {
+        const range = document.createRange();
+        range.setStartAfter(marker);
+        range.setEnd(editor, editor.childNodes.length);
+        const text = normalizeText(range.toString()).slice(0, 6000);
+        if (text.length >= 20) {
+          return { from: "Quoted thread (newest first)", date: "", text };
+        }
+      } catch {
+        /* fall through */
+      }
+    }
+    const reply = editor.querySelector('[id*="divRplyFwdMsg" i]');
+    if (reply && editor.contains(reply)) {
+      const text = normalizeText(reply.innerText || reply.textContent || "").slice(
+        0,
+        6000
+      );
+      if (text.length >= 20) {
+        return { from: "Quoted thread (newest first)", date: "", text };
+      }
+    }
+    const clone = editor.cloneNode(true);
+    clone
+      .querySelectorAll(
+        `${SIGNATURE_IN_EDITOR}, [data-cc3-host], script, style, button, [role="button"]`
+      )
+      .forEach((n) => n.remove());
+    const all = normalizeText(clone.innerText || clone.textContent || "");
+    const match = /(?:^|\n)((?:On [^\n]{5,300} wrote:|From:\s)[\s\S]*)$/i.exec(
+      all
+    );
+    if (!match) return null;
+    const text = normalizeText(match[1]).slice(0, 6000);
+    if (text.length < 20) return null;
+    return { from: "Quoted thread (newest first)", date: "", text };
+  }
+
   function extractMessages(editor) {
+    if (isOutlookWeb) {
+      const messages = outlookMessageNodes(editor);
+      if (messages.length) return { messages, source: "messages" };
+      const quote = outlookQuoteMessage(editor) || editorQuoteMessage(editor);
+      if (quote) return { messages: [quote], source: "editor-quote" };
+      return { messages: [], source: "none" };
+    }
     const messages = messageNodes(editor);
     if (messages.length) return { messages, source: "messages" };
     const quote = editorQuoteMessage(editor);
@@ -777,32 +1125,58 @@
     return false;
   }
 
-  function scoreEditor(editor) {
-    if (!isEditable(editor) || !isVisible(editor) || isSearchLike(editor)) return 0;
-    if (isOwnElement(editor)) return 0;
+  function evaluateEditor(editor) {
+    const fail = (reason) => ({
+      editor,
+      score: 0,
+      accepted: false,
+      reasons: [reason],
+    });
+    if (isOwnElement(editor)) return fail("own_element");
+    if (!isEditable(editor)) return fail("not_editable");
+    if (isRecipientField(editor)) return fail("recipient_field");
+    if (isSearchLike(editor)) return fail("search_like");
+    if (!isVisible(editor)) return fail("hidden");
     const rect = editor.getBoundingClientRect();
-    if (rect.width < 80 || rect.height < 18) return 0;
+    if (rect.width < 80 || rect.height < 18) return fail("too_small");
     const tag = editor.tagName;
+    const reasons = [];
     let score = 0;
 
     const aria = `${editor.getAttribute("aria-label") || ""} ${editor.getAttribute("placeholder") || ""} ${editor.getAttribute("name") || ""}`;
     if (tag === "TEXTAREA") {
       score += 6;
-      if (/message|body|reply|mail/i.test(aria)) score += 20;
-      if (/message|body/i.test(String(editor.getAttribute("name") || ""))) score += 8;
+      reasons.push("textarea");
+      if (/message|body|reply|mail/i.test(aria)) {
+        score += 20;
+        reasons.push("textarea_message_label");
+      }
+      if (/message|body/i.test(String(editor.getAttribute("name") || ""))) {
+        score += 8;
+        reasons.push("textarea_body_name");
+      }
     } else {
       score += 10;
-      if (editor.getAttribute("role") === "textbox") score += 12;
-      if (/message|body/i.test(aria)) score += 20;
+      reasons.push("contenteditable");
+      if (editor.getAttribute("role") === "textbox") {
+        score += 12;
+        reasons.push("role_textbox");
+      }
+      if (/message|body/i.test(aria)) {
+        score += 20;
+        reasons.push("aria_label_message_body");
+      }
       if (
         editor.matches(
           '.ProseMirror, [data-lexical-editor="true"], .cke_editable, .tox-tinymce [contenteditable="true"]'
         )
       ) {
         score += 14;
+        reasons.push("rich_editor");
       }
     }
 
+    let profileMatch = false;
     if (
       profile?.compose?.some((sel) => {
         try {
@@ -813,35 +1187,91 @@
       })
     ) {
       score += 80;
+      profileMatch = true;
+      reasons.push(`profile_${profile.name || "match"}`);
     }
+    void profileMatch;
 
+    const docking = editor.closest('[id^="docking_InitVisiblePart_"]');
+    if (isOutlookWeb && docking) {
+      score += 25;
+      reasons.push("in_docking_compose");
+    }
     const dialog = editor.closest('[role="dialog"]');
-    if (dialog) score += 18;
+    if (dialog) {
+      score += 18;
+      reasons.push("in_dialog");
+    }
     const region = editor.closest(
       '[class*="compose" i], [id*="compose" i], [data-testid*="compose" i], [aria-label*="compose" i]'
     );
-    if (region) score += 16;
-    if (findSubjectFor(editor)) score += 14;
-    if (nearSendButton(editor)) score += 18;
-    if (rect.width >= 240 && rect.height >= 60) score += 8;
-    if (rect.height >= 120) score += 4;
-    if (editor.getAttribute("aria-multiline") === "true") score += 5;
-
-    debug("candidate", editor.tagName, Math.round(rect.width), Math.round(rect.height), score);
-    return score;
+    if (region) {
+      score += 16;
+      reasons.push("in_compose_region");
+    }
+    if (findSubjectFor(editor)) {
+      score += 14;
+      reasons.push("near_subject");
+    }
+    if (nearSendButton(editor)) {
+      score += 18;
+      reasons.push("near_send");
+    }
+    if (rect.width >= 240 && rect.height >= 60) {
+      score += 8;
+      reasons.push("large_area");
+    }
+    if (rect.height >= 120) {
+      score += 4;
+      reasons.push("tall_area");
+    }
+    if (editor.getAttribute("aria-multiline") === "true") {
+      score += 5;
+      reasons.push("multiline");
+    }
+    const accepted = score >= 14;
+    if (!accepted) reasons.push("below_threshold");
+    debug(
+      "candidate",
+      editor.tagName,
+      Math.round(rect.width),
+      Math.round(rect.height),
+      score,
+      reasons.join(",")
+    );
+    return { editor, score, accepted, reasons };
   }
 
   function findComposes() {
     const pool = getCandidatePool();
-    const scored = [];
-    for (const editor of pool) {
-      const score = scoreEditor(editor);
-      if (score >= 14) scored.push({ editor, score });
-    }
-    scored.sort((a, b) => b.score - a.score);
+    const evaluated = pool.map(evaluateEditor).sort((a, b) => b.score - a.score);
+    const reportList = evaluated.slice(0, 24).map((item) => {
+      const info = pageDiag?.candidateInfo
+        ? pageDiag.candidateInfo(item.editor, [])
+        : { selector: String(item.editor.tagName || "node").toLowerCase() };
+      const reasons = [
+        ...new Set([...(info.reasons || []), ...(item.reasons || [])]),
+      ];
+      return {
+        ...info,
+        selector:
+          info.selector || String(item.editor.tagName || "node").toLowerCase(),
+        score: Math.round(item.score),
+        accepted: Boolean(item.accepted),
+        reasons,
+      };
+    });
+    lastCandidateReport = reportList;
+    diag.mergeDetection({ candidates: reportList });
+
     const out = [];
-    for (const item of scored) {
-      if (out.some((o) => o.editor.contains(item.editor) || item.editor.contains(o.editor))) {
+    for (const item of evaluated) {
+      if (!item.accepted) continue;
+      if (
+        out.some(
+          (o) => o.editor.contains(item.editor) || item.editor.contains(o.editor)
+        )
+      ) {
         continue;
       }
       out.push(item);
@@ -853,6 +1283,55 @@
         : 1
     );
     return out.map((o) => o.editor);
+  }
+
+  function selectorForNode(el) {
+    if (!el) return "";
+    if (pageDiag?.describeElement) return pageDiag.describeElement(el);
+    return String(el.tagName || "node").toLowerCase();
+  }
+
+  function findComposeRoot(editor) {
+    if (!editor?.closest) return null;
+    return (
+      editor.closest(
+        '[id^="docking_InitVisiblePart_"], [role="dialog"], form, [class*="compose" i], [data-testid*="compose" i]'
+      ) || null
+    );
+  }
+
+  function subjectDiagnostics(editor) {
+    const input = findSubjectFor(editor);
+    return {
+      found: Boolean(input),
+      blank: Boolean(input && !String(input.value || "").trim()),
+      selector: input ? selectorForNode(input) : "",
+    };
+  }
+
+  function contextDiagnostics(editor, context) {
+    const detected = {
+      composeRootMatched: selectorForNode(findComposeRoot(editor)),
+      subject: subjectDiagnostics(editor),
+      sendButtonFound: nearSendButton(editor),
+      thread: {
+        source: context?.source || "none",
+        messageCount: context?.messages?.length || 0,
+        chars: (context?.messages || []).reduce(
+          (total, msg) => total + String(msg.text || "").length,
+          0
+        ),
+        draftSoFarChars: String(context?.draftSoFar || "").length,
+        quoteBoundary: isOutlookWeb
+          ? outlookQuoteMarker(editor)
+          : editor?.querySelector?.(QUOTE_IN_EDITOR)
+            ? "quote"
+            : editor?.querySelector?.(SIGNATURE_IN_EDITOR)
+              ? "signature"
+              : "none",
+      },
+    };
+    return detected;
   }
 
   // ---------- Ports ----------
@@ -918,6 +1397,45 @@
     }
   }
 
+  // ---------- Diagnostics / issue reports ----------
+
+  function buildPageReport(source, symptom) {
+    if (!pageDiag?.buildReport) return null;
+    return pageDiag.buildReport({
+      source,
+      symptom,
+      adapter: adapterName,
+      profile: profile?.name || "",
+      sessionSnapshot: diag.snapshot(),
+      pageRoots: pageDiag.rootsFor?.(ui.target || lastCompose),
+    });
+  }
+
+  async function sendReport(report) {
+    if (!report || !pageDiag?.sendReportToBackground) {
+      return {
+        ok: false,
+        error: "Reporting is unavailable. Reload the extension and try again.",
+      };
+    }
+    return pageDiag.sendReportToBackground(report);
+  }
+
+  async function openReport(symptom = "manual_report") {
+    const report = buildPageReport("panel", symptom);
+    const res = await sendReport(report);
+    if (res?.ok) {
+      setStatus(
+        res.mode === "report"
+          ? "Opening report page…"
+          : "Opening GitHub issue draft…"
+      );
+    } else {
+      setStatus(res?.error || "Could not open the report.", true);
+    }
+    return res;
+  }
+
   // ---------- Notice and sparkle button ----------
 
   function showNotice(text) {
@@ -928,15 +1446,45 @@
     noticeHost.style.cssText =
       "all:initial;position:fixed;right:0;bottom:0;width:0;height:0;z-index:2147483647;";
     const root = noticeHost.attachShadow({ mode: "closed" });
-    root.innerHTML = `<div class="n" role="status"></div>`;
+    root.innerHTML = `
+      <div class="n" role="status">
+        <div class="msg"></div>
+        <div class="actions">
+          <button class="nb primary" data-act="report" type="button">Report issue</button>
+          <button class="nb" data-act="dismiss" type="button">Dismiss</button>
+        </div>
+        <div class="nstatus"></div>
+      </div>`;
     applyStyles(root, NOTICE_CSS);
-    root.querySelector(".n").textContent = text;
-    document.documentElement.appendChild(noticeHost);
+    root.querySelector(".msg").textContent = text;
+    const reportBtn = root.querySelector('[data-act="report"]');
+    const dismissBtn = root.querySelector('[data-act="dismiss"]');
+    const statusLine = root.querySelector(".nstatus");
     const host = noticeHost;
-    noticeTimer = setTimeout(() => {
-      if (host.isConnected) host.remove();
+    dismissBtn.addEventListener("click", () => {
+      host.remove();
       if (noticeHost === host) noticeHost = null;
-    }, 7000);
+    });
+    reportBtn.addEventListener("click", async () => {
+      reportBtn.disabled = true;
+      dismissBtn.disabled = true;
+      statusLine.textContent = "Preparing report…";
+      const report = buildPageReport("notice", "compose_not_found");
+      const res = await sendReport(report);
+      if (!host.isConnected) return;
+      if (res?.ok) {
+        statusLine.textContent =
+          res.mode === "report"
+            ? "Opening report page…"
+            : "Opening GitHub issue draft…";
+      } else {
+        reportBtn.disabled = false;
+        dismissBtn.disabled = false;
+        statusLine.textContent = res?.error || "Could not open the report.";
+      }
+    });
+    document.documentElement.appendChild(noticeHost);
+    diag.event("notice.shown");
   }
 
   function makeButton(editor) {
@@ -996,6 +1544,7 @@
       <section class="p" hidden role="dialog" aria-label="Draft with Compose Copilot">
         <div class="head">
           <span class="title">Draft with Compose Copilot</span>
+          <button class="report-link" data-do="report" type="button" title="Report a problem with this site">Report</button>
           <button class="badge" data-do="settings" type="button" title="Open setup">loading…</button>
         </div>
         <textarea class="intent" rows="1" spellcheck="false"
@@ -1171,6 +1720,9 @@
         break;
       case "retry":
         runRetry();
+        break;
+      case "report":
+        openReport(ui.reportSymptom || "manual_report");
         break;
       case "settings":
         openOptions();
@@ -1403,7 +1955,14 @@
       return;
     }
     const input = getSubjectInput();
-    if (!input || String(input.value || "").trim()) return;
+    if (!input || String(input.value || "").trim()) {
+      ui.reportSymptom = "subject_not_found";
+      diag.event("subject.missing", {
+        inputFound: Boolean(input),
+        blank: subjectIsBlank(),
+      });
+      return;
+    }
     if (!(ui.draft || ui.raw)) return;
     const intent = ui.lastIntent || intentEl.value.trim();
     if (!intent && !(ui.context?.messages?.length)) {
@@ -1412,8 +1971,11 @@
       return;
     }
     ui.subjectLoading = true;
+    ui.reportSymptom = "manual_report";
     setRetry(() => requestSubject());
     setStatus("Suggesting subject…");
+    diag.event("subject.start");
+    diag.setSession({ lastAction: "subject", lastError: "" });
     updateChips();
     try {
       chrome.runtime.sendMessage(
@@ -1444,6 +2006,12 @@
               if (setupBtn) setupBtn.hidden = false;
               if (generateBtn) generateBtn.disabled = true;
             }
+            ui.reportSymptom = "subject_insert_failed";
+            diag.event("subject.error", { message: res.error || "unknown" });
+            diag.setSession({
+              lastAction: "subject",
+              lastError: res.error || "Could not suggest a subject.",
+            });
             setStatus(res.error || "Could not suggest a subject.", true);
             updateChips();
             return;
@@ -1457,6 +2025,8 @@
           ui.subjectSuggestion = res.subject || "";
           clearRetry();
           if (res.provider) setBadge(res.provider, res.model, Boolean(res.fallback));
+          diag.event("subject.done", { chars: ui.subjectSuggestion.length });
+          diag.setSession({ lastAction: "subject", lastError: "" });
           renderSubjectRow();
           setStatus("Subject suggested — click Insert subject.");
           updateChips();
@@ -1485,7 +2055,12 @@
 
   function insertSubjectSuggestion() {
     const input = getSubjectInput();
-    if (!input || !ui.subjectSuggestion) return;
+    if (!input || !ui.subjectSuggestion) {
+      ui.reportSymptom = "subject_not_found";
+      diag.event("subject.insert_failed", { reason: "input_missing" });
+      setStatus("Subject field is no longer available.", true);
+      return;
+    }
     setNativeValue(input, ui.subjectSuggestion);
     try {
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1494,6 +2069,9 @@
       /* ignore */
     }
     ui.subjectSuggestion = "";
+    ui.reportSymptom = "manual_report";
+    diag.event("subject.inserted");
+    diag.setSession({ subjectBlank: false, lastAction: "subject", lastError: "" });
     renderSubjectRow();
     updateChips();
     setStatus("Subject inserted.");
@@ -1582,6 +2160,8 @@
     ui.variantBusy = true;
     clearRetry();
     setBusy(true);
+    diag.event("variants.start", { existing: ui.variants.filter(Boolean).length });
+    diag.setSession({ lastAction: "variants", lastError: "" });
     updateChips();
     try {
       for (let i = 0; i < 3; i += 1) {
@@ -1596,6 +2176,12 @@
           ui.variantBusy = false;
           setBusy(false);
           setRetry(() => requestVariants());
+          ui.reportSymptom = "provider_error";
+          diag.event("variants.error", { message: res.error || "unknown" });
+          diag.setSession({
+            lastAction: "variants",
+            lastError: res.error || "Could not generate options.",
+          });
           setStatus(res.error, true);
           updateChips();
           return;
@@ -1604,6 +2190,12 @@
           ui.variantBusy = false;
           setBusy(false);
           setRetry(() => requestVariants());
+          ui.reportSymptom = "provider_error";
+          diag.event("variants.empty");
+          diag.setSession({
+            lastAction: "variants",
+            lastError: "The model returned nothing.",
+          });
           setStatus("The model returned nothing. Try again.", true);
           updateChips();
           return;
@@ -1614,6 +2206,10 @@
       ui.variantBusy = false;
       clearRetry();
       setBusy(false);
+      diag.event("variants.done", {
+        options: ui.variants.filter(Boolean).length,
+      });
+      diag.setSession({ lastAction: "variants", lastError: "" });
       renderVariantTabs();
       updateChips();
       setStatus("3 options ready — pick one, then click Insert.");
@@ -1621,6 +2217,12 @@
       ui.variantBusy = false;
       setBusy(false);
       setRetry(() => requestVariants());
+      ui.reportSymptom = "provider_error";
+      diag.event("variants.error", { message: err?.message || "unknown" });
+      diag.setSession({
+        lastAction: "variants",
+        lastError: err?.message || "Could not generate options.",
+      });
       setStatus(err?.message || "Could not generate options.", true);
       updateChips();
     }
@@ -1994,8 +2596,16 @@
   function insertDraft(text, auto) {
     if (!ui.open || !ui.target?.isConnected) return false;
     if (!text) return false;
+    diag.event("insert.attempt");
+    diag.setSession({ insertAttempted: true, lastAction: "insert" });
     const entry = insertVia(ui.target, text);
     if (!entry) {
+      ui.reportSymptom = "insert_failed";
+      diag.event("insert.failed", { reason: "editor_unchanged" });
+      diag.setSession({
+        insertSucceeded: false,
+        lastError: "Couldn't insert into this editor.",
+      });
       setStatus("Couldn't insert into this editor. Use Copy instead.", true);
       return false;
     }
@@ -2005,6 +2615,14 @@
     ui.raw = text;
     ui.state = "done";
     ui.dirty = false;
+    diag.event("insert.done", { method: entry.mode, chars: text.length });
+    diag.setSession({
+      insertAttempted: true,
+      insertSucceeded: true,
+      insertMethod: entry.mode,
+      lastError: "",
+    });
+    ui.reportSymptom = "manual_report";
     showPreview(text);
     insertBtn.hidden = true;
     updateChips();
@@ -2029,15 +2647,26 @@
   function undoInsert() {
     if (!ui.inserted) return;
     const text = ui.inserted.text;
+    diag.event("undo.attempt");
+    diag.setSession({ undoAttempted: true, lastAction: "undo" });
     if (removeInserted()) {
       ui.state = "done";
       ui.draft = text;
       ui.raw = text;
       ui.dirty = false;
+      ui.reportSymptom = "manual_report";
+      diag.event("undo.done");
+      diag.setSession({ undoSucceeded: true, lastError: "" });
       showPreview(text);
       setStatus("Draft removed. The intent is still here; Insert puts it back.");
       updateChips();
     } else {
+      ui.reportSymptom = "undo_failed";
+      diag.event("undo.failed");
+      diag.setSession({
+        undoSucceeded: false,
+        lastError: "Couldn't remove the draft automatically.",
+      });
       setStatus("Couldn't remove the draft automatically. Undo with Ctrl+Z.", true);
     }
   }
@@ -2139,6 +2768,16 @@
     ui.context.draftSoFar = ui.startDraft;
     lastIntent.set(ui.target, intent);
     clearRetry();
+    diag.event("generate.start", {
+      messages: ui.context.messages.length,
+      draftChars: ui.startDraft.length,
+    });
+    diag.setSession({
+      state: "generating",
+      lastAction: "generate",
+      lastError: "",
+      draftSoFarChars: ui.startDraft.length,
+    });
     debug("generate", {
       intentChars: intent.length,
       contextMessages: ui.context.messages.length,
@@ -2175,7 +2814,16 @@
           if (ui.state === "generating") setStatus("Drafting…");
         } else if (m.t === "meta") {
           setBadge(m.provider, m.model, m.fallback);
+          diag.event("provider.meta", {
+            provider: m.provider || "",
+            model: m.model || "",
+            fallback: Boolean(m.fallback),
+          });
         } else if (m.t === "fallback") {
+          diag.event("provider.fallback", {
+            from: m.from || "",
+            to: m.to || m.provider || "",
+          });
           if (ui.state === "generating") {
             setStatus(
               `${m.from || "Cloud"} unavailable — using ${m.to || m.provider || "local fallback"}…`
@@ -2226,6 +2874,17 @@
     ui.activeVariant = 0;
     clearRetry();
     if (m.provider) setBadge(m.provider, m.model, Boolean(m.fallback));
+    diag.event("generate.done", {
+      words: finalText.split(/\s+/).filter(Boolean).length,
+      warnings: (m.warnings || []).length,
+      provider: m.provider || "",
+      fallback: Boolean(m.fallback),
+    });
+    diag.setSession({
+      state: "done",
+      lastAction: "generate",
+      lastError: "",
+    });
     showPreview(finalText);
     setWarn(m.warnings);
     setBusy(false);
@@ -2237,6 +2896,13 @@
     debug("error", message);
     ui.state = "error";
     ui.draftPort = null;
+    ui.reportSymptom = "provider_error";
+    diag.event("panel.error", { message: message || "unknown" });
+    diag.setSession({
+      state: "error",
+      lastAction: "generate",
+      lastError: message || "Something went wrong.",
+    });
     setBusy(false);
     setStatus(message || "Something went wrong.", true);
     updateChips();
@@ -2296,6 +2962,8 @@
     clearRetry();
     ui.state = "refining";
     setBusy(true);
+    diag.event("refine.start", { action });
+    diag.setSession({ state: "refining", lastAction: `refine_${action}`, lastError: "" });
     setStatus(
       action === "detailed"
         ? "Expanding draft…"
@@ -2361,10 +3029,19 @@
               setBusy(false);
               updateActiveVariant(finalText, m.warnings, m);
               setWarn(m.warnings);
+              diag.event("refine.done", { action, words: finalText.split(/\s+/).filter(Boolean).length });
+              diag.setSession({ state: "done", lastAction: `refine_${action}`, lastError: "" });
               setStatus(`Updated · ${(finalText.match(/\S+/g) || []).length} words`);
             } else {
               ui.state = "done";
               setBusy(false);
+              ui.reportSymptom = "insert_failed";
+              diag.event("refine.replace_failed", { action });
+              diag.setSession({
+                state: "done",
+                lastAction: `refine_${action}`,
+                lastError: "Couldn't replace the inserted draft.",
+              });
               setStatus("Couldn't replace the draft. Use Copy.", true);
             }
             updateChips();
@@ -2374,6 +3051,8 @@
             ui.state = "done";
             setBusy(false);
             updateActiveVariant(finalText, m.warnings, m);
+            diag.event("refine.done", { action, words: finalText.split(/\s+/).filter(Boolean).length });
+            diag.setSession({ state: "done", lastAction: `refine_${action}`, lastError: "" });
             showPreview(finalText);
             setWarn(m.warnings);
             setStatus("Updated — review, then click Insert.");
@@ -2384,6 +3063,13 @@
           ui.state = "done";
           setBusy(false);
           setRetry(() => refine(action));
+          ui.reportSymptom = "provider_error";
+          diag.event("refine.error", { action, message: m.message || "unknown" });
+          diag.setSession({
+            state: "done",
+            lastAction: `refine_${action}`,
+            lastError: m.message || "Rewrite failed.",
+          });
           if (ui.inserted) {
             ui.raw = ui.inserted.text;
             ui.draft = ui.inserted.text;
@@ -2458,15 +3144,43 @@
     ui.subjectLoading = false;
     ui.retryAction = null;
     ui.previousFocus = document.activeElement;
+    ui.reportSymptom = "manual_report";
     ui.subjectEl = findSubjectFor(editor);
     try {
       ui.context = readContext(editor);
     } catch {
       ui.context = { kind: "new", subject: "", messages: [], draftSoFar: "", forward: false, source: "none" };
+      ui.reportSymptom = "thread_not_detected";
+      diag.event("context.error");
       setStatus("Couldn't read the thread; drafting from your instruction.", true);
     }
     ui.startDraft = ui.context.draftSoFar;
     bindSubjectInput();
+    const detected = contextDiagnostics(editor, ui.context);
+    diag.mergeDetection(detected);
+    diag.setSession({
+      state: "idle",
+      editorKind:
+        editor instanceof HTMLTextAreaElement ? "textarea" : "contenteditable",
+      threadSource: ui.context.source || "none",
+      messageCount: ui.context.messages?.length || 0,
+      threadChars: (ui.context.messages || []).reduce(
+        (total, msg) => total + String(msg.text || "").length,
+        0
+      ),
+      draftSoFarChars: String(ui.startDraft || "").length,
+      subjectFound: detected.subject.found,
+      subjectBlank: detected.subject.blank,
+      quoteBoundary: detected.thread.quoteBoundary,
+      lastError: "",
+      lastAction: "open",
+    });
+    diag.event("panel.open", {
+      kind: ui.context.kind,
+      source: ui.context.source,
+      messages: ui.context.messages.length,
+      draftChars: ui.context.draftSoFar.length,
+    });
 
     debug("open context", {
       kind: ui.context.kind,
@@ -2524,6 +3238,9 @@
     ui.subjectLoading = false;
     ui.retryAction = null;
     ui.previousFocus = null;
+    ui.reportSymptom = "manual_report";
+    diag.event("panel.close");
+    diag.setSession({ state: "idle", lastAction: "close" });
     if (variantsEl) variantsEl.hidden = true;
     if (subjectRowEl) subjectRowEl.hidden = true;
     if (retryBtn) retryBtn.hidden = true;
@@ -2587,8 +3304,18 @@
       if (panelHost) mountPanel();
     }
     const found = findComposes();
+    if (found.length) lastCompose = found[0];
     if (found.length !== lastCount) {
       lastCount = found.length;
+      diag.event("scan", {
+        composeCount: found.length,
+        candidates: lastCandidateReport.length,
+      });
+      if (!found.length) {
+        diag.mergeDetection({
+          notes: ["No compose candidate met the adapter threshold."],
+        });
+      }
       debug("compose boxes", found.length);
     }
     const qualified = new Set(found);
@@ -2656,9 +3383,14 @@
     scan();
     const composes = findComposes();
     if (!composes.length) {
+      diag.mergeDetection({
+        notes: ["No compose candidate met the adapter threshold."],
+      });
+      diag.event("notice.reopen_no_compose");
       showNotice(NOTICE_TEXT);
       return;
     }
+    lastCompose = composes[0];
     const existing = ui.open && ui.target?.isConnected ? ui.target : null;
     openPanel(existing || composes[0]);
   }
@@ -2677,8 +3409,16 @@
     scan();
     const composes = findComposes();
     if (!composes.length) {
+      diag.mergeDetection({
+        notes: ["No compose candidate met the adapter threshold."],
+      });
+      diag.event("boot.no_compose", {
+        candidates: lastCandidateReport.length,
+      });
       showNotice(NOTICE_TEXT);
     } else {
+      lastCompose = composes[0];
+      diag.event("boot.compose_found", { count: composes.length });
       openPanel(composes[0]);
     }
   }

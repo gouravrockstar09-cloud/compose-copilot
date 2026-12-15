@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Compose Copilot — Outlook Web fixture</title>
+    <style>
+      body { margin: 0; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: #f3f6f8; color: #1c2226; }
+      .shell { display: grid; grid-template-columns: 300px 1fr; min-height: 100vh; }
+      .list { border-right: 1px solid #d7e0e6; background: #fff; padding: 10px; }
+      .list h2 { font-size: 13px; margin: 0 0 8px; color: #5b666e; }
+      .row { padding: 8px; border: 1px solid #d7e0e6; border-radius: 6px; margin-bottom: 6px; font-size: 12px; }
+      .main { padding: 16px; }
+      .message { background: #fff; border: 1px solid #d7e0e6; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+      .message-header { display: flex; gap: 8px; color: #5b666e; font-size: 12px; margin-bottom: 6px; }
+      .message [role="document"] { font-size: 13px; }
+      #docking_InitVisiblePart_0 { background: #fff; border: 1px solid #b9c7d2; border-radius: 8px; padding: 10px; }
+      .compose-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+      .recipient { min-height: 24px; padding: 3px 6px; border: 1px solid #d7e0e6; border-radius: 4px; font-size: 12px; }
+      .subject { padding: 5px 7px; border: 1px solid #d7e0e6; border-radius: 4px; font: inherit; font-size: 13px; }
+      .body { min-height: 160px; padding: 8px; border: 1px solid #d7e0e6; border-radius: 4px; outline: 0; }
+      .outlook-signature { color: #5b666e; margin-top: 10px; }
+      #divRplyFwdMsg { color: #5b666e; margin-top: 12px; padding-top: 8px; border-top: 1px solid #e3e9ee; font-size: 12px; }
+      .compose-actions { display: flex; gap: 8px; margin-top: 8px; }
+      .compose-actions button { padding: 6px 12px; border: 1px solid #cbd5df; border-radius: 6px; background: #fff; }
+      .compose-actions button[aria-label="Send"], .compose-actions button[aria-label="Enviar"] { background: #0a6b66; border-color: #0a6b66; color: #fff; }
+      .hidden-draft { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <section class="list" aria-label="Message list">
+        <h2>Inbox</h2>
+        <div role="listbox" aria-label="Messages" id="inbox-list">
+          <div role="option" aria-selected="true">Priya — Latest message: please send the final status update</div>
+          <div role="option">Gourav — Earlier message: the reel is final</div>
+        </div>
+      </section>
+
+      <main role="main" aria-label="Reading pane">
+        <div id="thread">
+          <article class="message" data-testid="message-card">
+            <div class="message-header">
+              <span class="sender">Priya</span>
+              <time datetime="2026-12-13T10:00:00Z">Dec 13</time>
+            </div>
+            <div role="document">Latest message: please send the final status update and confirm Friday the 18th. I am looping in Marcus for the case study.</div>
+          </article>
+          <article class="message" data-testid="message-card">
+            <div class="message-header">
+              <span class="sender">Gourav</span>
+              <time datetime="2026-12-11T09:30:00Z">Dec 11</time>
+            </div>
+            <div role="document">Earlier message: the reel is final and the deck is in review with the case study.</div>
+          </article>
+        </div>
+
+        <div id="docking_InitVisiblePart_0" role="dialog" aria-label="Compose">
+          <div class="compose-head">
+            <div
+              class="recipient"
+              contenteditable="true"
+              aria-label="To"
+              data-testid="recipient-field"
+            ></div>
+            <div
+              class="recipient hidden-draft"
+              contenteditable="true"
+              aria-label="Message body"
+            ></div>
+            <input class="subject" id="subject" aria-label="Subject" placeholder="Add a subject" value="Re: Atlas launch — final status" />
+          </div>
+          <div
+            class="body"
+            id="message-body"
+            contenteditable="true"
+            role="textbox"
+            aria-label="Message body, press Alt+F10 to exit"
+            aria-multiline="true"
+          >
+            <div><br /></div>
+            <div class="outlook-signature">Gourav</div>
+            <div id="appendonsend"></div>
+            <div id="divRplyFwdMsg">
+              <div>From: Priya</div>
+              <div>Latest message: please send the final status update and confirm Friday the 18th.</div>
+            </div>
+          </div>
+          <div class="compose-actions">
+            <button type="button" aria-label="Send">Send</button>
+            <button type="button">Save draft</button>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      (() => {
+        window.__cc3FixtureHost = "outlook.cloud.microsoft";
+        const params = new URLSearchParams(location.search);
+        const isNew = params.has("new");
+        const localized = params.has("localized");
+        const quoteOnly = params.has("quoteonly");
+        const thread = document.querySelector("#thread");
+        const subject = document.querySelector("#subject");
+        const body = document.querySelector("#message-body");
+        const to = document.querySelector('[data-testid="recipient-field"]');
+
+        if (isNew || quoteOnly) {
+          thread?.remove();
+        }
+        if (isNew) {
+          subject.value = "";
+          body.innerHTML =
+            '<div><br /></div><div class="outlook-signature">Gourav</div>';
+        }
+        if (quoteOnly) {
+          subject.value = "Re: Atlas launch — final status";
+        }
+
+        if (localized) {
+          to.setAttribute("aria-label", "Para");
+          to.setAttribute("role", "combobox");
+          to.className += " ms-BasePicker-input pickerInput";
+          subject.removeAttribute("aria-label");
+          subject.setAttribute("placeholder", "Asunto");
+          body.setAttribute("aria-label", "Cuerpo del mensaje");
+          document
+            .querySelector('[aria-label="Send"]')
+            ?.setAttribute("aria-label", "Enviar");
+        }
+
+        if (params.has("noSubject")) {
+          subject.remove();
+        }
+      })();
+    </script>
+    <script src="open-shadow.js"></script>
+    <script src="../src/diag.js"></script>
+    <script src="generic-mock.js"></script>
+    <script src="../src/generic.js"></script>
+  </body>
+</html>

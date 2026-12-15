@@ -7,6 +7,7 @@ const els = {
   roundcubeBtn: document.getElementById("roundcube-btn"),
   roundcubeNote: document.getElementById("roundcube-note"),
   setupBtn: document.getElementById("setup-btn"),
+  reportBtn: document.getElementById("report-btn"),
   status: document.getElementById("status"),
 };
 
@@ -41,6 +42,17 @@ function send(message) {
       resolve({ ok: false, error: err?.message || "Could not reach the extension." });
     }
   });
+}
+
+function isOutlookHost(host) {
+  return (
+    host === "outlook.cloud.microsoft" ||
+    host === "outlook.com" ||
+    host === "outlook.live.com" ||
+    host === "outlook.office.com" ||
+    host === "outlook.office365.com" ||
+    host === "outlook.office365.us"
+  );
 }
 
 function isInjectableUrl(url) {
@@ -82,8 +94,13 @@ function renderButtons() {
   } else {
     els.genericBtn.textContent = "Draft on this page";
     els.genericBtn.disabled = false;
-    els.genericNote.textContent =
-      "Adds the Compose Copilot sparkle to the compose box on this page.";
+    els.genericNote.textContent = isOutlookHost(state.host)
+      ? "Adds the Compose Copilot Outlook Web adapter to the compose box on this page."
+      : "Adds the Compose Copilot sparkle to the compose box on this page.";
+  }
+  if (els.reportBtn) {
+    els.reportBtn.hidden = !state.injectable;
+    els.reportBtn.disabled = !state.injectable;
   }
 
   if (!builtIn && state.injectable && state.url?.startsWith("https://")) {
@@ -133,7 +150,7 @@ async function genericClick() {
   try {
     await chrome.scripting.executeScript({
       target: { tabId: state.tabId },
-      files: ["src/generic.js"],
+      files: ["src/diag.js", "src/generic.js"],
     });
     setStatus("Ready.", "ok");
     window.setTimeout(() => window.close(), 150);
@@ -143,6 +160,43 @@ async function genericClick() {
       err?.message?.includes("cannot access")
         ? "Chrome blocked access to this page. Reload the page and try again."
         : err?.message || "Could not inject on this page.",
+      "err"
+    );
+  }
+}
+
+async function reportClick() {
+  if (!state.injectable || !Number.isInteger(state.tabId)) return;
+  els.reportBtn.disabled = true;
+  setStatus("Preparing report…");
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId: state.tabId },
+      files: ["src/diag.js", "src/collect-report.js"],
+    });
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: state.tabId },
+      func: () => globalThis.__cc3ReportPayload || null,
+    });
+    const report = results?.[0]?.result;
+    if (!report || typeof report !== "object") {
+      throw new Error("Could not collect diagnostics from this page.");
+    }
+    const res = await send({ type: "openIssue", report });
+    if (!res?.ok) {
+      throw new Error(res?.error || "Could not open the issue draft.");
+    }
+    setStatus(
+      res.mode === "report" ? "Opening report page…" : "Opening GitHub issue draft…",
+      "ok"
+    );
+    window.setTimeout(() => window.close(), 250);
+  } catch (err) {
+    els.reportBtn.disabled = false;
+    setStatus(
+      err?.message?.includes("cannot access")
+        ? "Chrome blocked access to this page. Reload the page and try again."
+        : err?.message || "Could not prepare a report for this page.",
       "err"
     );
   }
@@ -232,6 +286,7 @@ async function init() {
     chrome.runtime.openOptionsPage?.();
     window.close();
   });
+  els.reportBtn?.addEventListener("click", reportClick);
 
   renderButtons();
   await Promise.all([loadStatus(), loadSites()]);

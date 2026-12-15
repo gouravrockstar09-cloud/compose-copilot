@@ -3,23 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Compose Copilot — Popup preview</title>
+    <title>Compose Copilot â€” Popup preview</title>
     <link rel="stylesheet" href="../popup/popup.css" />
   </head>
   <body>
     <header>
       <div class="brand">
-        <span class="mark" aria-hidden="true">✦</span>
+        <span class="mark" aria-hidden="true">âœ¦</span>
         <span>Compose Copilot</span>
         <span id="version" class="version">v3</span>
       </div>
-      <div id="provider" class="provider">Loading…</div>
+      <div id="provider" class="provider">Loadingâ€¦</div>
     </header>
 
     <main>
       <div class="site-row">
         <span class="label">Current site</span>
-        <span id="site" class="site">—</span>
+        <span id="site" class="site">â€”</span>
       </div>
 
       <button id="generic-btn" class="btn primary" type="button">
@@ -35,6 +35,9 @@
       <hr />
 
       <button id="setup-btn" class="btn ghost" type="button">Open Setup</button>
+      <button id="report-btn" class="btn ghost" type="button">
+        Report a problem on this page
+      </button>
     </main>
 
     <div id="status" class="status" role="status" aria-live="polite"></div>
@@ -45,11 +48,18 @@
         const activeUrl = params.get("url") || "https://mail.example.org/?_task=mail";
         const sites = params.has("enabled") ? ["https://mail.example.org"] : [];
         const granted = new Set(sites.map((s) => `${s}/*`));
-        window.__popupTest = { activeUrl, sites, granted, injected: [], requested: [] };
+        window.__popupTest = {
+          activeUrl,
+          sites,
+          granted,
+          injected: [],
+          requested: [],
+          reports: [],
+        };
         window.chrome = {
           runtime: {
             lastError: null,
-            getManifest: () => ({ version: "3.1.0" }),
+            getManifest: () => ({ version: "3.2.0" }),
             sendMessage(msg, cb) {
               if (msg.type === "status") {
                 cb({
@@ -72,6 +82,9 @@
               } else if (msg.type === "sitesRemoveRoundcube") {
                 window.__popupTest.sites = [];
                 cb({ ok: true, origin: msg.origin, roundcubeSites: [] });
+              } else if (msg.type === "openIssue") {
+                window.__popupTest.reports.push(msg.report);
+                cb({ ok: true, mode: "issue" });
               } else {
                 cb({ ok: false, error: "unknown" });
               }
@@ -86,6 +99,23 @@
           scripting: {
             executeScript: async (opts) => {
               window.__popupTest.injected.push(opts);
+              if (typeof opts.func === "function") {
+                return [
+                  {
+                    result: {
+                      schema: 1,
+                      source: "popup",
+                      symptom: "adapter_missing",
+                      adapter: "none",
+                      profile: "",
+                      site: { host: "mail.example.org" },
+                      detection: { candidates: [] },
+                      session: {},
+                      trace: [],
+                    },
+                  },
+                ];
+              }
               return [];
             },
           },

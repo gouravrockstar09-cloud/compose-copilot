@@ -1,12 +1,12 @@
 # Compose Copilot v3 — start here
 
-Version 3.1.0 · Windows 11 · Chrome 120 or newer
+Version 3.2.0 · Windows 11 · Chrome 120 or newer
 
-v3.1 adds generic webmail, any-host Roundcube, custom instructions and
-sign-off, on-demand draft variants, blank-subject suggestions, a toolbar popup,
-settings backup/import without keys, and diagnostics. It is a drop-in upgrade
-from v2/v3.0.1: the extension ID and `cc2_settings` storage key are unchanged,
-so your key and settings stay.
+v3.2 adds dedicated Outlook Web support and a one-click problem report flow on
+top of v3.1's generic webmail, any-host Roundcube, writing style, variants,
+subject suggestions, toolbar popup and backup/diagnostics. It is a drop-in
+upgrade from v2/v3.0.x/v3.1: the extension ID and `cc2_settings` storage key are
+unchanged, so your key and settings stay.
 
 ## What you need
 
@@ -19,16 +19,16 @@ so your key and settings stay.
 
 ## 1. Install or upgrade
 
-**Upgrading from v2 or v3.0.x (keeps your key and settings):**
+**Upgrading from v2, v3.0.x or v3.1 (keeps your key and settings):**
 
 1. Replace the contents of your existing Compose Copilot extension folder with
-   the v3.1.0 release files.
+   the v3.2.0 release files.
 2. Open `chrome://extensions` and click **Reload** on Compose Copilot.
 3. The extension ID is the same, so your stored key and settings stay.
 
 **New install:**
 
-1. Extract `compose-copilot-v3-3.1.0.zip` (or `compose-copilot-v3.zip`) to a
+1. Extract `compose-copilot-v3-3.2.0.zip` (or `compose-copilot-v3.zip`) to a
    path you will keep, for example `C:\Users\<you>\Apps\compose-copilot-v3`.
 2. Open that folder and confirm `manifest.json` is directly inside it.
 3. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**,
@@ -36,7 +36,7 @@ so your key and settings stay.
 4. Setup opens automatically. If it does not, click the Compose Copilot toolbar
    icon and choose **Open Setup**, or **Details -> Extension options**.
 
-The extension is named **Compose Copilot v3** and should show version **3.1.0**.
+The extension is named **Compose Copilot v3** and should show version **3.2.0**.
 
 ## 2. Connect OpenCode Go (cloud)
 
@@ -111,6 +111,17 @@ the machine.
 6. Click **Insert**, or press **Alt+Enter** when Insert is available. **Undo**
    restores the original compose. **Esc** stops a request or closes the panel.
 
+**Outlook Web:**
+
+1. Open Outlook Web (`outlook.cloud.microsoft`, `outlook.office.com`,
+   `outlook.office365.com`, `outlook.live.com` or `outlook.com`).
+2. Open a reply or new message, then click the Compose Copilot toolbar icon and
+   choose **Draft on this page**.
+3. The Outlook adapter attaches to the message body, reads the reading-pane
+   thread, and uses the same Generate -> review -> Insert flow. Recipient fields
+   and hidden drafts are ignored; insertion stops before the quoted message and
+   signature.
+
 **Built-in Roundcube (.ac.in):**
 
 1. Log in to your webmail as usual.
@@ -138,7 +149,7 @@ shadow-DOM/exotic editors may not work.
 
 Nothing is sent automatically.
 
-## 7. Backup, sites and diagnostics
+## 7. Backup, sites, diagnostics and reports
 
 - Setup -> **Sites** lists built-in Gmail/Roundcube and your enabled Roundcube
   sites, with **Remove** buttons.
@@ -146,6 +157,12 @@ Nothing is sent automatically.
   API keys; **Import settings** restores settings without changing existing
   keys; **Copy diagnostics** copies version, provider/model, local status and
   site count with no keys, mail text or custom-instruction text.
+- **If an adapter fails:** use **Report issue** on the "Compose box not found"
+  notice, the small **Report** link in a panel, or **Report a problem on this
+  page** in the toolbar popup. It opens a prefilled GitHub issue draft with
+  adapter/detection/DOM evidence and no mail text or keys. Review the draft and
+  click **Submit new issue** on GitHub. You can remove the site hostname from
+  the draft first if you prefer.
 
 ## 8. Fallback order
 

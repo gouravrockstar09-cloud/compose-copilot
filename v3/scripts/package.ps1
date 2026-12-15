@@ -21,9 +21,9 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') {
 Push-Location $root
 try {
   & node "test\unit-smoke.mjs"
-  if ($LASTEXITCODE -ne 0) { throw "v2 unit smoke failed." }
+  if ($LASTEXITCODE -ne 0) { throw "v3 unit smoke failed." }
   & node "test\background-smoke.mjs"
-  if ($LASTEXITCODE -ne 0) { throw "v2 background smoke failed." }
+  if ($LASTEXITCODE -ne 0) { throw "v3 background smoke failed." }
 } finally {
   Pop-Location
 }
@@ -47,7 +47,7 @@ foreach ($name in @(
   Copy-Item -LiteralPath $src -Destination (Join-Path $releaseDir $name)
 }
 
-foreach ($name in @("src", "options", "icons", "setup", "popup")) {
+foreach ($name in @("src", "options", "icons", "setup", "popup", "report")) {
   $src = Join-Path $root $name
   Assert-Exists $src $name
   Copy-Item -LiteralPath $src -Destination (Join-Path $releaseDir $name) -Recurse
@@ -56,6 +56,7 @@ foreach ($name in @("src", "options", "icons", "setup", "popup")) {
 $refs = New-Object System.Collections.Generic.List[string]
 $refs.Add([string]$manifest.background.service_worker)
 $refs.Add([string]$manifest.options_ui.page)
+$refs.Add("report/report.html")
 if ($manifest.action -and $manifest.action.default_popup) {
   $refs.Add([string]$manifest.action.default_popup)
 }

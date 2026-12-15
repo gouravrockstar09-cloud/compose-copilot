@@ -1,6 +1,6 @@
 # Compose Copilot v3
 
-Release **3.1.0**. v3 is a drop-in upgrade for v2: it keeps the same pinned
+Release **3.2.0**. v3 is a drop-in upgrade for v2: it keeps the same pinned
 extension ID and the same `cc2_settings` storage key, so existing keys and
 preferences survive an in-place upgrade.
 
@@ -11,6 +11,11 @@ in [`SETUP.md`](SETUP.md).
 
 - **Gmail** reply and new-mail drafting with the inline sparkle, panel, chips,
   insertion, undo and signature handling.
+- **Outlook Web** (`outlook.cloud.microsoft`, `outlook.office.com`,
+  `outlook.office365.com`, `outlook.live.com`, `outlook.com`) via **Draft on this
+  page**: dedicated compose detection for docked/inline/popout composers,
+  `To`/`Cc`/`Bcc` exclusion, reading-pane thread extraction with chronological
+  ordering, and `#appendonsend` / `#divRplyFwdMsg` quote boundaries.
 - **Roundcube webmail** (1.6 Elastic) reply and new-mail drafting on built-in
   `.ac.in` hosts, plus **any HTTPS Roundcube host** you enable from the toolbar
   popup (per-site permission).
@@ -31,6 +36,11 @@ in [`SETUP.md`](SETUP.md).
   generates, Esc stops/closes, Alt+Enter inserts when a draft is ready.
 - **Backup and diagnostics:** export/import settings without API keys; copy a
   diagnostics report with no keys, mail text or custom-instruction content.
+- **One-click problem reports:** **Report** in a panel, **Report issue** in the
+  no-compose notice, or **Report a problem on this page** in the popup opens a
+  prefilled GitHub issue draft with adapter/detection/DOM/trace evidence. The
+  report contains no keys, mail text, drafts, subjects, sender/recipient
+  details or settings content. Review it on GitHub before clicking Submit.
 - **Sites card** in Setup showing built-in adapters and enabled Roundcube sites.
 - Built-in providers:
   - **OpenCode Go**: `https://opencode.ai/inference/go/openai/v1`; default
@@ -63,6 +73,19 @@ Clicking the Compose Copilot toolbar icon opens a small popup with:
 
 The popup shows the current hostname and active provider/model. It never shows
 keys.
+
+## Outlook Web
+
+Click the toolbar icon and choose **Draft on this page** on an Outlook Web tab.
+The Outlook profile recognizes the current Microsoft 365 URL
+(`outlook.cloud.microsoft`) and older Outlook hosts, and attaches the sparkle to
+the visible message body. It excludes the recipient editors (`To`, `Cc`, `Bcc`)
+and hidden/minimized drafts, reads the reading-pane messages in chronological
+order, and stops insertion before `#appendonsend` / `#divRplyFwdMsg` and any
+detected signature. Localized UI is handled by structural fallbacks when the
+English aria-labels are not present.
+
+Fixtures: `v3/test/outlook-web.html` (reply, new, localized, quote-only).
 
 ## Generic webmail (best effort)
 
@@ -121,8 +144,12 @@ v3/
     setup-local.ps1      install Ollama, allow origin, pull gemma3:4b, test
   popup/
     popup.html           toolbar popup
-    popup.js             activeTab injection and Roundcube site toggle
+    popup.js             activeTab injection, Roundcube site toggle, report
     popup.css
+  report/
+    report.html          local report review/download fallback
+    report.js            copy/download/open GitHub issue
+    report.css
   src/
     background.js        provider dispatch, streaming, fallback, sites, subject
     config.js            provider defaults, limits, thinking defaults
@@ -133,7 +160,10 @@ v3/
     content.js           Gmail shell UI (variants, subject, retry, shortcuts)
     roundcube-main.js    MAIN-world bridge for rcmail.editor
     roundcube.js         Roundcube shell UI and quote extraction
-    generic.js           activeTab-injected generic webmail adapter
+    generic.js           generic webmail + dedicated Outlook profile adapter
+    diag.js              in-page diagnostics, DOM blueprint and event trace
+    collect-report.js    popup activeTab report collector
+    report.js            report sanitization and GitHub ticket/URL builder
     providers/
       errors.js
       openai-compatible.js
@@ -253,7 +283,7 @@ validates each manifest reference, rejects test/build/secret files, checks
 JavaScript syntax, and writes:
 
 - `v3/dist/compose-copilot-v3/` - clean folder.
-- `v3/dist/compose-copilot-v3-3.1.0.zip` - versioned zip.
+- `v3/dist/compose-copilot-v3-3.2.0.zip` - versioned zip.
 - `v3/dist/compose-copilot-v3.zip` - stable-name copy.
 - `v3/dist/SHA256SUMS.txt` - checksum.
 

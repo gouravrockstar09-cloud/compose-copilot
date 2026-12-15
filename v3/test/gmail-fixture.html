@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Gmail compose fixture — v2</title>
+    <title>Gmail compose fixture â€” v2</title>
     <style>
       body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f6f8fc; }
       .shell { display: flex; justify-content: flex-end; align-items: flex-end; min-height: 100vh; padding: 24px; box-sizing: border-box; }
@@ -40,7 +40,7 @@
         <div class="toolbar">
           <div class="send" role="button" data-tooltip="Send (Ctrl-Enter)" aria-disabled="true">Send</div>
           <div class="spacer"></div>
-          <div class="trash" role="button" aria-label="Discard draft">🗑</div>
+          <div class="trash" role="button" aria-label="Discard draft">ðŸ—‘</div>
         </div>
       </div>
     </div>
@@ -69,6 +69,8 @@
           failNextDraft: params.has("failDraft"),
           failNextSubject: params.has("failSubject"),
           failNextRefine: params.has("failRefine"),
+          reports: [],
+          reportRequests: 0,
         };
         window.__fixture = state;
 
@@ -123,6 +125,14 @@
                     fallback: false,
                   });
                 }, 60);
+              } else if (msg.type === "openIssue") {
+                state.reportRequests += 1;
+                try {
+                  state.reports.push(JSON.parse(JSON.stringify(msg.report || null)));
+                } catch {
+                  state.reports.push(null);
+                }
+                cb({ ok: true, mode: "issue" });
               } else {
                 cb({ ok: false, error: "unknown" });
               }
@@ -221,6 +231,7 @@
       })();
     </script>
     <script src="open-shadow.js"></script>
+    <script src="../src/diag.js"></script>
     <script src="../src/content.js"></script>
   </body>
 </html>

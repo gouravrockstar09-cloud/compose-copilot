@@ -45,9 +45,13 @@
     }
     [hidden]{display:none!important}
     button{font:inherit;color:inherit;cursor:pointer}
-    .head{display:flex;align-items:center;gap:8px;margin:0 0 8px}
-    .title{font-weight:600;font-size:13px}
-    .badge{margin-left:auto;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    .head{display:flex;align-items:center;gap:6px;margin:0 0 8px}
+    .title{font-weight:600;font-size:13px;white-space:nowrap}
+    .report-link{margin-left:auto;padding:1px 2px;border:0;background:transparent;color:var(--mut);
+      font-size:11px;text-decoration:underline;white-space:nowrap}
+    .report-link:hover{color:var(--fg)}
+    .report-link:disabled{opacity:.5;cursor:default}
+    .badge{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
       font-size:11px;color:var(--mut);background:transparent;border:1px solid var(--line);border-radius:999px;padding:1px 7px}
     .badge:hover{background:var(--chip);color:var(--fg)}
     .intent{box-sizing:border-box;width:100%;min-height:34px;max-height:96px;resize:none;overflow:hidden;padding:6px 8px;
@@ -83,6 +87,29 @@
   if (window.__cc2rcShell) return;
   window.__cc2rcShell = true;
   document.querySelectorAll("[data-cc2rc-host]").forEach((n) => n.remove());
+
+  const pageDiag = globalThis.__cc3PageDiag || null;
+  const noopDiag = {
+    event() {},
+    setDetection() {},
+    mergeDetection() {},
+    setSession() {},
+    snapshot() {
+      return {
+        adapter: "roundcube",
+        profile: location.hostname,
+        detection: {},
+        session: {},
+        trace: [],
+      };
+    },
+  };
+  const diag =
+    pageDiag?.createSession?.({
+      adapter: "roundcube",
+      profile: location.hostname,
+    }) || noopDiag;
+  window.__cc3Diag = diag;
 
   const buttons = new Map();
   const lastIntent = new WeakMap();
@@ -147,6 +174,7 @@
     subjectLoading: false,
     retryAction: null,
     previousFocus: null,
+    reportSymptom: "manual_report",
   };
 
   const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi);
@@ -347,6 +375,37 @@
     badgeEl.title = fallback ? `Fallback: ${label}` : `Active: ${label}`;
   }
 
+  function buildPageReport(source, symptom) {
+    if (!pageDiag?.buildReport) return null;
+    return pageDiag.buildReport({
+      source,
+      symptom,
+      adapter: "roundcube",
+      profile: location.hostname,
+      sessionSnapshot: diag.snapshot(),
+      pageRoots: pageDiag.rootsFor?.(ui.target || getComposeRoot()),
+    });
+  }
+
+  async function openReport(symptom = "manual_report") {
+    const report = buildPageReport("panel", symptom);
+    const res = pageDiag?.sendReportToBackground
+      ? await pageDiag.sendReportToBackground(report)
+      : {
+          ok: false,
+          error: "Reporting is unavailable. Reload the extension and try again.",
+        };
+    if (res?.ok) {
+      setStatus(
+        res.mode === "report"
+          ? "Opening report page…"
+          : "Opening GitHub issue draft…"
+      );
+    } else {
+      setStatus(res?.error || "Could not open the report.", true);
+    }
+  }
+
   function openOptions() {
     try {
       const opened = chrome.runtime.openOptionsPage?.();
@@ -464,6 +523,7 @@
       <section class="p" hidden role="dialog" aria-label="Draft with Compose Copilot">
         <div class="head">
           <span class="title">Draft with Compose Copilot</span>
+          <button class="report-link" data-do="report" type="button" title="Report a problem with this site">Report</button>
           <button class="badge" data-do="settings" type="button" title="Open setup">loading…</button>
         </div>
         <textarea class="intent" rows="1" spellcheck="false"
@@ -628,6 +688,9 @@
         break;
       case "retry":
         runRetry();
+        break;
+      case "report":
+        openReport(ui.reportSymptom || "manual_report");
         break;
       case "settings":
         openOptions();
@@ -859,8 +922,11 @@
       return;
     }
     ui.subjectLoading = true;
+    ui.reportSymptom = "manual_report";
     setRetry(() => requestSubject());
     setStatus("Suggesting subject…");
+    diag.event("subject.start");
+    diag.setSession({ lastAction: "subject", lastError: "" });
     updateChips();
     try {
       chrome.runtime.sendMessage(
@@ -891,6 +957,12 @@
               if (setupBtn) setupBtn.hidden = false;
               if (generateBtn) generateBtn.disabled = true;
             }
+            ui.reportSymptom = "subject_insert_failed";
+            diag.event("subject.error", { message: res.error || "unknown" });
+            diag.setSession({
+              lastAction: "subject",
+              lastError: res.error || "Could not suggest a subject.",
+            });
             setStatus(res.error || "Could not suggest a subject.", true);
             updateChips();
             return;
@@ -904,6 +976,8 @@
           ui.subjectSuggestion = res.subject || "";
           clearRetry();
           if (res.provider) setBadge(res.provider, res.model, Boolean(res.fallback));
+          diag.event("subject.done", { chars: ui.subjectSuggestion.length });
+          diag.setSession({ lastAction: "subject", lastError: "" });
           renderSubjectRow();
           setStatus("Subject suggested — click Insert subject.");
           updateChips();
@@ -927,6 +1001,9 @@
       /* ignore */
     }
     ui.subjectSuggestion = "";
+    ui.reportSymptom = "manual_report";
+    diag.event("subject.inserted");
+    diag.setSession({ subjectBlank: false, lastAction: "subject", lastError: "" });
     renderSubjectRow();
     updateChips();
     setStatus("Subject inserted.");
@@ -1015,6 +1092,8 @@
     ui.variantBusy = true;
     clearRetry();
     setBusy(true);
+    diag.event("variants.start", { existing: ui.variants.filter(Boolean).length });
+    diag.setSession({ lastAction: "variants", lastError: "" });
     updateChips();
     try {
       for (let i = 0; i < 3; i += 1) {
@@ -1029,6 +1108,12 @@
           ui.variantBusy = false;
           setBusy(false);
           setRetry(() => requestVariants());
+          ui.reportSymptom = "provider_error";
+          diag.event("variants.error", { message: res.error || "unknown" });
+          diag.setSession({
+            lastAction: "variants",
+            lastError: res.error || "Could not generate options.",
+          });
           setStatus(res.error, true);
           updateChips();
           return;
@@ -1047,6 +1132,10 @@
       ui.variantBusy = false;
       clearRetry();
       setBusy(false);
+      diag.event("variants.done", {
+        options: ui.variants.filter(Boolean).length,
+      });
+      diag.setSession({ lastAction: "variants", lastError: "" });
       renderVariantTabs();
       updateChips();
       setStatus("3 options ready — pick one, then click Insert.");
@@ -1054,6 +1143,12 @@
       ui.variantBusy = false;
       setBusy(false);
       setRetry(() => requestVariants());
+      ui.reportSymptom = "provider_error";
+      diag.event("variants.error", { message: err?.message || "unknown" });
+      diag.setSession({
+        lastAction: "variants",
+        lastError: err?.message || "Could not generate options.",
+      });
       setStatus(err?.message || "Could not generate options.", true);
       updateChips();
     }
@@ -1152,15 +1247,65 @@
     ui.subjectSuggestion = "";
     ui.subjectLoading = false;
     ui.retryAction = null;
+    ui.reportSymptom = "manual_report";
     ui.previousFocus = document.activeElement;
     try {
       ui.context = readContext();
     } catch {
       ui.context = { kind: "new", subject: "", messages: [], draftSoFar: "" };
+      ui.reportSymptom = "thread_not_detected";
+      diag.event("context.error");
       setStatus("Couldn't read the thread; drafting from your instruction.", true);
     }
     ui.startDraft = ui.context.draftSoFar;
     const subjectInput = getSubjectInput();
+    const detected = {
+      composeRootMatched: pageDiag?.describeElement?.(getComposeRoot()) || "",
+      subject: {
+        found: Boolean(subjectInput),
+        blank: Boolean(subjectInput && !String(subjectInput.value || "").trim()),
+        selector: subjectInput ? "#compose-subject" : "",
+      },
+      sendButtonFound: Boolean(
+        document.querySelector(
+          '.toolbar .send, button.send, [aria-label*="Send" i], button[type="submit"]'
+        )
+      ),
+      thread: {
+        source: ui.context.source || "none",
+        messageCount: ui.context.messages?.length || 0,
+        chars: (ui.context.messages || []).reduce(
+          (total, msg) => total + String(msg.text || "").length,
+          0
+        ),
+        draftSoFarChars: String(ui.context.draftSoFar || "").length,
+        quoteBoundary: /-- ?\n|On [^\n]{5,300} wrote:|From:\s/i.test(
+          isPlainEditor() ? getTextarea()?.value || "" : getEditorBody()?.innerText || ""
+        )
+          ? "text_quote"
+          : "none",
+      },
+    };
+    diag.mergeDetection(detected);
+    diag.setSession({
+      state: "idle",
+      editorKind: isPlainEditor() ? "textarea" : "contenteditable",
+      threadSource: ui.context.source || "none",
+      messageCount: detected.thread.messageCount,
+      threadChars: detected.thread.chars,
+      draftSoFarChars: detected.thread.draftSoFarChars,
+      subjectFound: detected.subject.found,
+      subjectBlank: detected.subject.blank,
+      quoteBoundary: detected.thread.quoteBoundary,
+      lastAction: "open",
+      lastError: "",
+    });
+    diag.event("panel.open", {
+      kind: ui.context.kind,
+      source: ui.context.source,
+      messages: ui.context.messages.length,
+      draftChars: ui.context.draftSoFar.length,
+    });
     if (subjectInput && !subjectInput.dataset.cc2SubjectBound) {
       subjectInput.dataset.cc2SubjectBound = "1";
       subjectInput.addEventListener("input", () => {
@@ -1225,6 +1370,9 @@
     ui.subjectLoading = false;
     ui.retryAction = null;
     ui.previousFocus = null;
+    ui.reportSymptom = "manual_report";
+    diag.event("panel.close");
+    diag.setSession({ state: "idle", lastAction: "close" });
     if (variantsEl) variantsEl.hidden = true;
     if (subjectRowEl) subjectRowEl.hidden = true;
     if (retryBtn) retryBtn.hidden = true;
@@ -1382,6 +1530,16 @@
     ui.context.draftSoFar = ui.startDraft;
     lastIntent.set(ui.target, intent);
     clearRetry();
+    diag.event("generate.start", {
+      messages: ui.context.messages.length,
+      draftChars: ui.startDraft.length,
+    });
+    diag.setSession({
+      state: "generating",
+      lastAction: "generate",
+      draftSoFarChars: ui.startDraft.length,
+      lastError: "",
+    });
 
     resultEl.hidden = false;
     previewEl.textContent = "";
@@ -1413,7 +1571,16 @@
           if (ui.state === "generating") setStatus("Drafting…");
         } else if (m.t === "meta") {
           setBadge(m.provider, m.model, m.fallback);
+          diag.event("provider.meta", {
+            provider: m.provider || "",
+            model: m.model || "",
+            fallback: Boolean(m.fallback),
+          });
         } else if (m.t === "fallback") {
+          diag.event("provider.fallback", {
+            from: m.from || "",
+            to: m.to || m.provider || "",
+          });
           if (ui.state === "generating") {
             setStatus(`${m.from || "Cloud"} unavailable — using ${m.to || m.provider || "local fallback"}…`);
           }
@@ -1462,6 +1629,13 @@
     ui.activeVariant = 0;
     clearRetry();
     if (m.provider) setBadge(m.provider, m.model, Boolean(m.fallback));
+    diag.event("generate.done", {
+      words: finalText.split(/\s+/).filter(Boolean).length,
+      warnings: (m.warnings || []).length,
+      provider: m.provider || "",
+      fallback: Boolean(m.fallback),
+    });
+    diag.setSession({ state: "done", lastAction: "generate", lastError: "" });
     showPreview(finalText);
     setWarn(m.warnings);
     setBusy(false);
@@ -1472,6 +1646,13 @@
   function handleError(message) {
     ui.state = "error";
     ui.draftPort = null;
+    ui.reportSymptom = "provider_error";
+    diag.event("panel.error", { message: message || "unknown" });
+    diag.setSession({
+      state: "error",
+      lastAction: "generate",
+      lastError: message || "Something went wrong.",
+    });
     setBusy(false);
     setStatus(message || "Something went wrong.", true);
     updateChips();
@@ -1497,6 +1678,8 @@
   async function insertDraft(text, auto) {
     if (!ui.open || !ui.target?.isConnected) return false;
     if (!text) return false;
+    diag.event("insert.attempt");
+    diag.setSession({ insertAttempted: true, lastAction: "insert" });
     try {
       ui.inserting = true;
       const res = await callBridge("insert", { text });
@@ -1506,12 +1689,29 @@
       ui.raw = text;
       ui.state = "done";
       ui.dirty = false;
+      ui.reportSymptom = "manual_report";
       ui.suppressInputUntil = Date.now() + 500;
+      diag.event("insert.done", {
+        method: res.mode || "bridge",
+        chars: text.length,
+      });
+      diag.setSession({
+        insertAttempted: true,
+        insertSucceeded: true,
+        insertMethod: res.mode || "bridge",
+        lastError: "",
+      });
       showPreview(text);
       updateChips();
       setStatus(`Inserted · ${(text.match(/\S+/g) || []).length} words`);
       return true;
     } catch (err) {
+      ui.reportSymptom = "insert_failed";
+      diag.event("insert.failed", { message: err?.message || "unknown" });
+      diag.setSession({
+        insertSucceeded: false,
+        lastError: err?.message || "Couldn't insert the draft.",
+      });
       setStatus(err?.message || "Couldn't insert the draft.", true);
       return false;
     } finally {
@@ -1538,15 +1738,26 @@
   async function undoInsert() {
     if (!ui.inserted) return;
     const text = ui.inserted.text;
+    diag.event("undo.attempt");
+    diag.setSession({ undoAttempted: true, lastAction: "undo" });
     if (await removeInserted()) {
       ui.state = "done";
       ui.draft = text;
       ui.raw = text;
       ui.dirty = false;
+      ui.reportSymptom = "manual_report";
+      diag.event("undo.done");
+      diag.setSession({ undoSucceeded: true, lastError: "" });
       showPreview(text);
       setStatus("Draft removed. Insert puts it back.");
       updateChips();
     } else {
+      ui.reportSymptom = "undo_failed";
+      diag.event("undo.failed");
+      diag.setSession({
+        undoSucceeded: false,
+        lastError: "Couldn't remove the draft automatically.",
+      });
       setStatus("Couldn't remove the draft automatically. Undo with Ctrl+Z.", true);
     }
   }
@@ -1584,6 +1795,8 @@
     clearRetry();
     ui.state = "refining";
     setBusy(true);
+    diag.event("refine.start", { action });
+    diag.setSession({ state: "refining", lastAction: `refine_${action}`, lastError: "" });
     setStatus(
       action === "detailed"
         ? "Expanding draft…"
@@ -1645,9 +1858,18 @@
               setBusy(false);
               if (ok) {
                 updateActiveVariant(finalText, m.warnings, m);
+                diag.event("refine.done", { action });
+                diag.setSession({ state: "done", lastAction: `refine_${action}`, lastError: "" });
                 setWarn(m.warnings);
                 setStatus(`Updated · ${(finalText.match(/\S+/g) || []).length} words`);
               } else {
+                ui.reportSymptom = "insert_failed";
+                diag.event("refine.replace_failed", { action });
+                diag.setSession({
+                  state: "done",
+                  lastAction: `refine_${action}`,
+                  lastError: "Couldn't replace the inserted draft.",
+                });
                 setStatus("Couldn't replace the draft. Use Copy.", true);
               }
               updateChips();
@@ -1658,6 +1880,8 @@
             ui.state = "done";
             setBusy(false);
             updateActiveVariant(finalText, m.warnings, m);
+            diag.event("refine.done", { action });
+            diag.setSession({ state: "done", lastAction: `refine_${action}`, lastError: "" });
             showPreview(finalText);
             setWarn(m.warnings);
             setStatus("Updated — review, then click Insert.");
@@ -1668,6 +1892,13 @@
           ui.state = "done";
           setBusy(false);
           setRetry(() => refine(action));
+          ui.reportSymptom = "provider_error";
+          diag.event("refine.error", { action, message: m.message || "unknown" });
+          diag.setSession({
+            state: "done",
+            lastAction: `refine_${action}`,
+            lastError: m.message || "Rewrite failed.",
+          });
           if (ui.inserted) {
             ui.raw = ui.inserted.text;
             ui.draft = ui.inserted.text;

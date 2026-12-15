@@ -29,6 +29,8 @@ const settings = {
 
 let stored = JSON.parse(JSON.stringify(settings));
 const kv = { cc2_settings: stored, cc3_roundcube_sites: [] };
+const sessionKv = {};
+const openedTabs = [];
 const runtimeMessageHandlers = [];
 let connectHandler = null;
 const grantedOrigins = new Set();
@@ -36,6 +38,24 @@ const registeredScripts = new Map();
 
 globalThis.chrome = {
   storage: {
+    session: {
+      get: async (key) => {
+        if (typeof key === "string") {
+          return { [key]: JSON.parse(JSON.stringify(sessionKv[key])) };
+        }
+        if (Array.isArray(key)) {
+          const out = {};
+          for (const k of key) out[k] = JSON.parse(JSON.stringify(sessionKv[k]));
+          return out;
+        }
+        return {};
+      },
+      set: async (obj) => {
+        for (const [k, v] of Object.entries(obj || {})) {
+          sessionKv[k] = JSON.parse(JSON.stringify(v));
+        }
+      },
+    },
     local: {
       get: async (key) => {
         if (typeof key === "string") {
@@ -84,10 +104,17 @@ globalThis.chrome = {
     },
     executeScript: async () => [],
   },
+  tabs: {
+    create: async ({ url }) => {
+      openedTabs.push(String(url));
+      return { id: openedTabs.length };
+    },
+  },
   runtime: {
     id: "test-extension",
     lastError: null,
-    getManifest: () => ({ version: "3.1.0" }),
+    getManifest: () => ({ version: "3.2.0" }),
+    getURL: (path) => `chrome-extension://test-extension/${path}`,
     onInstalled: { addListener: () => {} },
     onStartup: { addListener: () => {} },
     onMessage: {
@@ -637,7 +664,7 @@ for (const script of registeredScripts.values()) {
 }
 const reg = [...registeredScripts.values()];
 assert.ok(reg.some((s) => s.world === "MAIN" && s.js[0] === "src/roundcube-main.js"));
-assert.ok(reg.some((s) => !s.world && s.js[0] === "src/roundcube.js"));
+assert.ok(reg.some((s) => !s.world && s.js[0] === "src/diag.js" && s.js[1] === "src/roundcube.js"));
 
 const listed = await sendRuntime({ type: "sitesList" });
 assert.equal(listed.ok, true);
@@ -674,7 +701,7 @@ stored.customInstructions = "Secret style instruction XYZ";
 stored.signoff = "Confidential Signoff";
 const diag = await sendRuntime({ type: "diagnostics", checkOllama: false });
 assert.equal(diag.ok, true);
-assert.equal(diag.report.version, "3.1.0");
+assert.equal(diag.report.version, "3.2.0");
 assert.equal(diag.report.customInstructionsSet, true);
 assert.equal(diag.report.signoffSet, true);
 assert.equal(diag.report.mode, "cloud");
@@ -691,6 +718,7 @@ for (const message of [
   { type: "sitesList" },
   { type: "subject", payload: {} },
   { type: "diagnostics" },
+  { type: "openIssue", report: { symptom: "manual_report" } },
 ]) {
   let called = false;
   const ret = runtimeMessageHandlers[0](
@@ -702,6 +730,132 @@ for (const message of [
   );
   assert.equal(ret, false);
   assert.equal(called, false);
+}
+
+// ---------- v3.2 issue report flow ----------
+
+stored.activeProvider = "opencode";
+stored.profiles.opencode.apiKey = "oc_sk_test";
+stored.profiles.opencode.model = "test/model";
+const issueKey = "oc_sk_" + "z".repeat(24);
+const issueReport = {
+  schema: 1,
+  source: "panel",
+  symptom: "compose_not_found",
+  adapter: "outlook",
+  profile: "outlook",
+  extension: {
+    browser: { name: "Chrome", major: "159", os: "Windows" },
+  },
+  site: {
+    host: "outlook.cloud.microsoft",
+    lang: "en",
+    routeFlags: { taskMail: false, composeDeeplink: false },
+  },
+  provider: { apiKey: issueKey },
+  user: {
+    whatHappened: `The adapter did not appear. Contact priya@example.com ${issueKey}`,
+    expected: "A sparkle on the compose box.",
+  },
+  detection: {
+    composeRootMatched: "div#docking_InitVisiblePart_0",
+    subject: { found: true, blank: false, selector: 'input[aria-label="Subject"]' },
+    sendButtonFound: true,
+    thread: {
+      source: "messages",
+      messageCount: 2,
+      chars: 500,
+      draftSoFarChars: 0,
+      quoteBoundary: "appendonsend",
+    },
+    candidates: [
+      {
+        selector: 'div[role="textbox"][aria-label="Message body"]',
+        tag: "div",
+        role: "textbox",
+        ariaLabel: "Message body",
+        contenteditable: true,
+        score: 90,
+        accepted: true,
+        reasons: ["profile_outlook", "near_subject"],
+        rect: { w: 800, h: 240 },
+      },
+      {
+        selector: 'div[aria-label="To"]',
+        tag: "div",
+        ariaLabel: "To",
+        contenteditable: true,
+        score: 0,
+        accepted: false,
+        reasons: ["recipient_field"],
+      },
+    ],
+  },
+  session: {
+    state: "idle",
+    messageCount: 2,
+    insertAttempted: false,
+  },
+  dom: {
+    root: {
+      tag: "div",
+      id: "docking_InitVisiblePart_0",
+      ariaLabel: "Compose",
+      children: [
+        {
+          tag: "div",
+          role: "textbox",
+          ariaLabel: "Message body",
+          contenteditable: true,
+          rect: { w: 800, h: 240 },
+        },
+      ],
+    },
+  },
+  trace: [{ t: 25, event: "boot.no_compose", candidates: 2 }],
+};
+const openedIssue = await sendRuntime({ type: "openIssue", report: issueReport });
+assert.equal(openedIssue.ok, true);
+assert.equal(openedIssue.mode, "issue");
+assert.ok(openedTabs.length >= 1);
+const issueUrl = openedTabs[openedTabs.length - 1];
+assert.match(issueUrl, /^https:\/\/github\.com\/gouravrockstar09-cloud\/compose-copilot\/issues\/new\?/);
+const decodedIssue = decodeURIComponent(issueUrl);
+assert.match(decodedIssue, /\[Outlook Web\] Compose box not found/);
+assert.match(decodedIssue, /outlook\.cloud\.microsoft/);
+assert.match(decodedIssue, /recipient_field/);
+assert.match(decodedIssue, /### DOM outline/);
+assert.doesNotMatch(decodedIssue, new RegExp(issueKey));
+assert.doesNotMatch(decodedIssue, /priya@example\.com/);
+assert.ok(sessionKv.cc3_last_report);
+assert.ok(sessionKv.cc3_last_issue?.body);
+assert.doesNotMatch(JSON.stringify(sessionKv.cc3_last_report), new RegExp(issueKey));
+assert.doesNotMatch(JSON.stringify(sessionKv.cc3_last_report), /priya@example\.com/);
+
+// Long reports fall back to the local report page instead of a giant URL.
+const hugeReport = JSON.parse(JSON.stringify(issueReport));
+hugeReport.detection.candidates = Array.from({ length: 24 }, (_, i) => ({
+  selector: `div[role="textbox"][aria-label="Message body ${i} ${"x".repeat(120)}"]`,
+  tag: "div",
+  role: "textbox",
+  ariaLabel: `Message body ${i} ${"x".repeat(120)}`,
+  contenteditable: true,
+  score: 50,
+  accepted: false,
+  reasons: ["hidden", "below_threshold"],
+}));
+hugeReport.user = {
+  whatHappened: "x".repeat(1000),
+  expected: "y".repeat(1000),
+};
+const openedHuge = await sendRuntime({ type: "openIssue", report: hugeReport });
+assert.equal(openedHuge.ok, true);
+assert.ok(["issue", "report"].includes(openedHuge.mode));
+const hugeUrl = openedTabs[openedTabs.length - 1];
+if (openedHuge.mode === "report") {
+  assert.match(hugeUrl, /report\/report\.html$/);
+} else {
+  assert.ok(hugeUrl.length <= 7000);
 }
 
 console.log("v3 background smoke ok");

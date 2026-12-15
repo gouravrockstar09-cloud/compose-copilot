@@ -70,7 +70,7 @@
         },
         runtime: {
           lastError: null,
-          getManifest: () => ({ version: "3.1.0" }),
+          getManifest: () => ({ version: "3.2.0" }),
           sendMessage: (msg, cb) => {
             if (msg.type === "status") {
               cb({
@@ -99,7 +99,7 @@
               cb({
                 ok: true,
                 report: {
-                  version: "3.1.0",
+                  version: "3.2.0",
                   provider: "OpenCode Go",
                   providerId: "opencodeGo",
                   mode: "cloud",
@@ -141,12 +141,12 @@
   <body>
     <header class="top">
       <div class="brand">
-        <span class="mark" aria-hidden="true">✦</span>
+        <span class="mark" aria-hidden="true">âœ¦</span>
         <span>Compose Copilot</span>
         <span id="version" class="version">v3</span>
       </div>
       <div class="top-actions">
-        <span id="active-line" class="active-line">Loading…</span>
+        <span id="active-line" class="active-line">Loadingâ€¦</span>
         <button id="open-gmail" class="btn ghost" type="button">Open Gmail</button>
       </div>
     </header>
@@ -221,8 +221,8 @@
           </div>
         </div>
         <div class="site-list">
-          <div class="site-item"><span><strong>Gmail</strong> — built in</span></div>
-          <div class="site-item"><span><strong>Roundcube</strong> — built in on academic <code>.ac.in</code> hosts</span></div>
+          <div class="site-item"><span><strong>Gmail</strong> â€” built in</span></div>
+          <div class="site-item"><span><strong>Roundcube</strong> â€” built in on academic <code>.ac.in</code> hosts</span></div>
         </div>
         <div id="roundcube-sites" class="site-list"></div>
       </section>
