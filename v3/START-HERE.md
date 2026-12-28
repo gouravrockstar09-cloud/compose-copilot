@@ -1,6 +1,6 @@
 # Compose Copilot v3 — start here
 
-Version 3.2.0 · Windows 11 · Chrome 120 or newer
+Version 3.2.1 · Windows 11 · Chrome 120 or newer
 
 v3.2 adds dedicated Outlook Web support and a one-click problem report flow on
 top of v3.1's generic webmail, any-host Roundcube, writing style, variants,
@@ -22,13 +22,13 @@ unchanged, so your key and settings stay.
 **Upgrading from v2, v3.0.x or v3.1 (keeps your key and settings):**
 
 1. Replace the contents of your existing Compose Copilot extension folder with
-   the v3.2.0 release files.
+   the v3.2.1 release files.
 2. Open `chrome://extensions` and click **Reload** on Compose Copilot.
 3. The extension ID is the same, so your stored key and settings stay.
 
 **New install:**
 
-1. Extract `compose-copilot-v3-3.2.0.zip` (or `compose-copilot-v3.zip`) to a
+1. Extract `compose-copilot-v3-3.2.1.zip` (or `compose-copilot-v3.zip`) to a
    path you will keep, for example `C:\Users\<you>\Apps\compose-copilot-v3`.
 2. Open that folder and confirm `manifest.json` is directly inside it.
 3. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**,
@@ -36,7 +36,7 @@ unchanged, so your key and settings stay.
 4. Setup opens automatically. If it does not, click the Compose Copilot toolbar
    icon and choose **Open Setup**, or **Details -> Extension options**.
 
-The extension is named **Compose Copilot v3** and should show version **3.2.0**.
+The extension is named **Compose Copilot v3** and should show version **3.2.1**.
 
 ## 2. Connect OpenCode Go (cloud)
 

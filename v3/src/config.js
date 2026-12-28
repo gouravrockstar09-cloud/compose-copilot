@@ -129,6 +129,8 @@ export const LIMITS = {
   maxVariants: 3,
   customInstructionsMax: 1500,
   signoffMax: 60,
+  ownerNameMax: 80,
+  ownerEmailMax: 120,
   subjectMax: 100,
   subjectMaxWords: 12,
   subjectCloudNumPredict: 128,
@@ -153,6 +155,8 @@ export const DEFAULT_SETTINGS = {
   groundDrafts: true,
   customInstructions: "",
   signoff: "",
+  ownerName: "",
+  ownerEmail: "",
   profiles: {
     opencode: {
       baseUrl: PROVIDER_DEFS.opencode.baseUrl,

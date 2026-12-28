@@ -42,6 +42,8 @@ function mergeSettings(stored) {
       .trim()
       .slice(0, LIMITS.customInstructionsMax),
     signoff: normalizeTextSetting(src.signoff, LIMITS.signoffMax),
+    ownerName: normalizeTextSetting(src.ownerName, LIMITS.ownerNameMax),
+    ownerEmail: normalizeTextSetting(src.ownerEmail, LIMITS.ownerEmailMax),
     profiles: {},
   };
   for (const id of Object.keys(base.profiles)) {
@@ -139,7 +141,7 @@ export function importSettings(current, incoming) {
   if (typeof incoming.groundDrafts === "boolean") {
     next.groundDrafts = incoming.groundDrafts;
   }
-  for (const key of ["customInstructions", "signoff"]) {
+  for (const key of ["customInstructions", "signoff", "ownerName", "ownerEmail"]) {
     if (incoming[key] !== undefined && typeof incoming[key] !== "string") {
       throw new Error(`Import field ${key} must be text.`);
     }
@@ -154,6 +156,18 @@ export function importSettings(current, incoming) {
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, LIMITS.signoffMax);
+  }
+  if (typeof incoming.ownerName === "string") {
+    next.ownerName = incoming.ownerName
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, LIMITS.ownerNameMax);
+  }
+  if (typeof incoming.ownerEmail === "string") {
+    next.ownerEmail = incoming.ownerEmail
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, LIMITS.ownerEmailMax);
   }
   if (incoming.profiles !== undefined) {
     if (

@@ -21,6 +21,8 @@ const els = {
   customInstructions: document.getElementById("custom-instructions"),
   instructionsCount: document.getElementById("custom-instructions-count"),
   signoff: document.getElementById("signoff"),
+  ownerName: document.getElementById("owner-name"),
+  ownerEmail: document.getElementById("owner-email"),
   styleNote: document.getElementById("style-note"),
   roundcubeSites: document.getElementById("roundcube-sites"),
   exportBtn: document.getElementById("export-settings"),
@@ -451,6 +453,12 @@ function applyStyleFields() {
   if (els.signoff) {
     els.signoff.value = draft.signoff || "";
   }
+  if (els.ownerName) {
+    els.ownerName.value = draft.ownerName || "";
+  }
+  if (els.ownerEmail) {
+    els.ownerEmail.value = draft.ownerEmail || "";
+  }
   updateInstructionsCount();
 }
 
@@ -552,6 +560,16 @@ function bindBackupAndSites() {
     const clean = els.signoff.value.replace(/[\r\n]+/g, " ");
     if (els.signoff.value !== clean) els.signoff.value = clean;
     draft.signoff = clean;
+    markDirty();
+  });
+  els.ownerName?.addEventListener("input", () => {
+    draft.ownerName = els.ownerName.value;
+    markDirty();
+  });
+  els.ownerEmail?.addEventListener("input", () => {
+    const clean = els.ownerEmail.value.replace(/[\r\n]+/g, " ");
+    if (els.ownerEmail.value !== clean) els.ownerEmail.value = clean;
+    draft.ownerEmail = clean;
     markDirty();
   });
   els.exportBtn?.addEventListener("click", () => {

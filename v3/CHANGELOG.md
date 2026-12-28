@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.2.1 — 2026-12-28
+
+- **Edited rough context now updates drafts:** editing the intent box after a
+  draft exists marks the draft as context-changed, invalidates stale variants and
+  subject suggestions, highlights **Regenerate**, and Enter/Regenerate rebuilds
+  from the current text (replacing an inserted draft). More options and Subject
+  now read the current intent instead of the last generated intent. Applied to
+  Gmail, generic/Outlook Web and Roundcube shells.
+- **Self-sent follow-up awareness:** thread extraction detects messages sent by
+  the account owner using the mail page identity (Gmail account label,
+  Outlook/Roundcube account/signature) plus optional Setup identity fields, and
+  preserves `self` flags through truncation/formatting. When the latest message
+  is your own sent mail, the prompt switches to follow-up mode (do not reply to
+  or greet yourself; write the next outgoing follow-up) for cloud and Local CPU.
+  Generic thread extraction also orders by timestamp when available.
+- **Identity settings:** Writing style adds optional **Your name in threads** and
+  **Your email in threads** (local only, max 80/120 chars), included in
+  export/import; diagnostics reports only an `ownerIdentitySet` boolean.
+
 ## 3.2.0 — 2026-12-15
 
 Outlook Web support and one-click problem reports.

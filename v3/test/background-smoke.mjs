@@ -113,7 +113,7 @@ globalThis.chrome = {
   runtime: {
     id: "test-extension",
     lastError: null,
-    getManifest: () => ({ version: "3.2.0" }),
+    getManifest: () => ({ version: "3.2.1" }),
     getURL: (path) => `chrome-extension://test-extension/${path}`,
     onInstalled: { addListener: () => {} },
     onStartup: { addListener: () => {} },
@@ -578,6 +578,33 @@ cloudReply = "Hi Priya,\n\nThe reel is final.\n\nBest,";
 stored.customInstructions = "";
 stored.signoff = "";
 
+// Owner identity flows through draft prompts and self-sent follow-ups switch modes.
+stored.ownerName = "Gourav";
+stored.ownerEmail = "gourav@example.com";
+cloudReply = "Hi Priya,\n\nJust following up on my earlier note.\n\nBest,";
+const followUpRes = await runPort({
+  type: "draft",
+  payload: {
+    kind: "reply",
+    subject: "Re: Atlas launch",
+    messages: [
+      { from: "Priya", date: "Dec 7", text: "Can you share the final deck?" },
+      { from: "Gourav", date: "Dec 8", text: "Following up on the deck.", self: true },
+    ],
+    intent: "Follow up again politely.",
+  },
+});
+const followUpDone = followUpRes.find((m) => m.t === "done");
+assert.ok(followUpDone, "follow-up draft finished");
+assert.match(lastCloudBody.messages[0].content, /FOLLOW-UP MODE/);
+assert.match(
+  lastCloudBody.messages[1].content,
+  /ACCOUNT OWNER.*Gourav <gourav@example\.com>/
+);
+assert.match(lastCloudBody.messages[1].content, /SENT BY ACCOUNT OWNER/);
+stored.ownerName = "";
+stored.ownerEmail = "";
+
 // Subject suggestion on cloud, sanitized and output-capped.
 const subjectRes = await sendRuntime({
   type: "subject",
@@ -701,7 +728,7 @@ stored.customInstructions = "Secret style instruction XYZ";
 stored.signoff = "Confidential Signoff";
 const diag = await sendRuntime({ type: "diagnostics", checkOllama: false });
 assert.equal(diag.ok, true);
-assert.equal(diag.report.version, "3.2.0");
+assert.equal(diag.report.version, "3.2.1");
 assert.equal(diag.report.customInstructionsSet, true);
 assert.equal(diag.report.signoffSet, true);
 assert.equal(diag.report.mode, "cloud");

@@ -228,6 +228,14 @@ async function streamViaProvider({
   });
 }
 
+function ownerFields(settings, payload) {
+  const pageOwner = payload?.owner || payload?.context?.owner || {};
+  return {
+    ownerName: String(settings?.ownerName || pageOwner?.name || "").trim(),
+    ownerEmail: String(settings?.ownerEmail || pageOwner?.email || "").trim(),
+  };
+}
+
 function draftMessagesFor(settings, providerId, payload) {
   const cpu = providerId === "ollama";
   const variant = Math.min(
@@ -245,6 +253,7 @@ function draftMessagesFor(settings, providerId, payload) {
     customInstructions: settings.customInstructions || "",
     signoff: settings.signoff || "",
     variant,
+    ...ownerFields(settings, payload),
   });
 }
 
@@ -261,10 +270,11 @@ function expandMessagesFor(settings, providerId, payload) {
     draft: payload.draft,
     customInstructions: settings.customInstructions || "",
     signoff: settings.signoff || "",
+    ...ownerFields(settings, payload),
   });
 }
 
-function subjectMessagesFor(providerId, payload) {
+function subjectMessagesFor(settings, providerId, payload) {
   return buildSubjectMessages({
     kind: payload.kind,
     subject: payload.subject,
@@ -272,6 +282,7 @@ function subjectMessagesFor(providerId, payload) {
     intent: payload.intent,
     draft: payload.draft,
     maxContextTokens: maxContextFor(providerId),
+    ...ownerFields(settings, payload),
   });
 }
 
@@ -369,7 +380,7 @@ async function runWithFallback({
       const def = PROVIDER_DEFS[id];
       const profile = activeProfile(settings, id);
       validateProfile(id, profile);
-      const messages = subjectMessagesFor(id, payload);
+      const messages = subjectMessagesFor(settings, id, payload);
       return streamViaProvider({
         providerId: id,
         profile,
@@ -473,6 +484,7 @@ async function groundDraft({
     maxContextTokens: maxContextFor(providerId),
     replyShape: "cloud",
     draft,
+    ...ownerFields(settings, payload),
   });
   post({ t: "phase", phase: "grounding" });
   const res = await streamViaProvider({
@@ -921,6 +933,9 @@ async function buildDiagnostics(settings, { checkOllama = false } = {}) {
     groundDrafts: Boolean(settings.groundDrafts),
     customInstructionsSet: Boolean(String(settings.customInstructions || "").trim()),
     signoffSet: Boolean(String(settings.signoff || "").trim()),
+    ownerIdentitySet: Boolean(
+      String(settings.ownerName || "").trim() || String(settings.ownerEmail || "").trim()
+    ),
     roundcubeSiteCount: sites.length,
     ollama: null,
   };
@@ -988,6 +1003,7 @@ async function handleWarmup({ settings, payload, signal, post }) {
     draftSoFar: payload.draftSoFar,
     maxContextTokens: maxContextFor(providerId),
     replyShape: gpu ? "cloud" : "cpu",
+    ...ownerFields(settings, payload),
   });
   const think = gpu ? await resolveGpuThink(profile, profile.model) : false;
   const result = await ollama.warmup({

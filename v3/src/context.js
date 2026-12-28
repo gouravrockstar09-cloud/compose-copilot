@@ -15,7 +15,7 @@ export function messageTokens(message) {
  * between as fit. The latest message is never dropped unless it alone exceeds
  * the budget, in which case its newest portion is kept.
  *
- * @param {Array<{from?:string,date?:string,text:string}>} messages
+ * @param {Array<{from?:string,date?:string,text:string,self?:boolean,latestSelf?:boolean}>} messages
  * @param {number} maxTokens
  * @returns {{messages:Array, truncated:boolean, approxTokens:number}}
  */
@@ -25,6 +25,8 @@ export function truncateMessages(messages, maxTokens) {
       from: String(m?.from || "").trim(),
       date: String(m?.date || "").trim(),
       text: String(m?.text || "").trim(),
+      self: Boolean(m?.self),
+      latestSelf: Boolean(m?.latestSelf),
     }))
     .filter((m) => m.text);
 
@@ -81,19 +83,34 @@ export function truncateMessages(messages, maxTokens) {
 export function formatThread(messages) {
   if (!messages?.length) return "";
   if (messages.length === 1) {
-    const from = String(messages[0].from || "");
+    const first = messages[0];
+    const from = String(first.from || "");
     if (from.startsWith("Visible conversation")) {
-      return `[VISIBLE CONVERSATION - oldest first; the last message is the latest]\n${messages[0].text}`;
+      return first.latestSelf
+        ? `[VISIBLE CONVERSATION - oldest first; the latest message was SENT BY THE ACCOUNT OWNER - do not reply to it; write the next outgoing follow-up]\n${first.text}`
+        : `[VISIBLE CONVERSATION - oldest first; the last message is the latest incoming message]\n${first.text}`;
     }
     if (from.startsWith("Quoted thread")) {
-      return `[QUOTED THREAD - newest first; the first block is the latest message]\n${messages[0].text}`;
+      return first.latestSelf
+        ? `[QUOTED THREAD - newest first; the latest message was SENT BY THE ACCOUNT OWNER - do not reply to it; write the next outgoing follow-up]\n${first.text}`
+        : `[QUOTED THREAD - newest first; the first block is the latest incoming message]\n${first.text}`;
     }
   }
   return messages
     .map((m, i) => {
       const last = i === messages.length - 1;
+      const self = Boolean(m.self);
+      const tags = [];
+      if (self) tags.push("SENT BY ACCOUNT OWNER");
+      if (last) {
+        tags.push(
+          self
+            ? "LATEST - already sent by account owner; do not reply to it"
+            : "LATEST - reply to this message"
+        );
+      }
       const header = `[${i + 1}] From: ${m.from || "unknown"} | Date: ${m.date || "unknown"}`;
-      return `${header}${last ? " | [LATEST - reply to this message]" : ""}\n${m.text}`;
+      return `${header}${tags.length ? ` | [${tags.join(" | ")}]` : ""}\n${m.text}`;
     })
     .join("\n\n");
 }

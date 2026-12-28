@@ -318,7 +318,7 @@ const rawReport = {
   adapter: "outlook",
   profile: "outlook",
   extension: {
-    version: "3.2.0",
+    version: "3.2.1",
     browser: { name: "Chrome", major: "159", os: "Windows" },
   },
   site: {
@@ -403,7 +403,7 @@ const rawReport = {
   ],
 };
 const cleanReport = sanitizeReport(rawReport, {
-  version: "3.2.0",
+  version: "3.2.1",
   permissions: ["storage", "activeTab", "scripting"],
   provider: {
     id: "opencode",
@@ -476,7 +476,7 @@ const hugeReport = sanitizeReport(
     },
     user: { whatHappened: "x".repeat(1000), expected: "y".repeat(1000) },
   },
-  { version: "3.2.0", provider: { id: "opencode", label: "OpenCode", mode: "cloud", model: "x" } }
+  { version: "3.2.1", provider: { id: "opencode", label: "OpenCode", mode: "cloud", model: "x" } }
 );
 const hugeUrl = buildIssueUrl(hugeReport);
 if (hugeUrl.url) {
@@ -484,6 +484,90 @@ if (hugeUrl.url) {
 } else {
   assert.equal(hugeUrl.truncated, true);
 }
+
+// v3.2.x: follow-up on a thread whose latest message was sent by the owner.
+const followUpMessages = [
+  { from: "Priya", date: "Mon, Dec 7", text: "Can you share the final deck?" },
+  { from: "Gourav", date: "Tue, Dec 8", text: "Following up on the deck.", self: true },
+];
+const followUp = buildDraftMessages({
+  kind: "reply",
+  messages: followUpMessages,
+  intent: "Follow up again politely.",
+  ownerName: "Gourav",
+  ownerEmail: "gourav@example.com",
+});
+assert.match(followUp[0].content, /FOLLOW-UP MODE \(overrides conflicting instructions above\)/);
+assert.match(followUp[0].content, /Do not reply to, thank, or greet the account owner/);
+assert.match(followUp[1].content, /ACCOUNT OWNER.*Gourav <gourav@example\.com>/);
+assert.match(followUp[1].content, /SENT BY ACCOUNT OWNER/);
+assert.match(followUp[1].content, /do not reply to it/);
+assert.doesNotMatch(followUp[1].content, /LATEST - reply to this message/);
+
+const followUpCpu = buildDraftMessages({
+  kind: "reply",
+  messages: followUpMessages,
+  intent: "Follow up again politely.",
+  ownerName: "Gourav",
+  replyShape: "cpu",
+});
+assert.match(followUpCpu[1].content, /FOLLOW-UP SHAPE:/);
+assert.doesNotMatch(followUpCpu[1].content, /REPLY SHAPE:/);
+
+// Owner name/email in settings can infer self even without extraction flags.
+const inferredSelf = buildDraftMessages({
+  kind: "reply",
+  messages: [
+    { from: "Priya", text: "Can you share the deck?" },
+    { from: "Gourav", text: "Following up on the deck." },
+  ],
+  intent: "Follow up again.",
+  ownerName: "Gourav",
+});
+assert.match(inferredSelf[0].content, /FOLLOW-UP MODE \(overrides conflicting instructions above\)/);
+assert.match(inferredSelf[1].content, /SENT BY ACCOUNT OWNER/);
+
+const normalReply = buildDraftMessages({
+  kind: "reply",
+  messages: [
+    { from: "Gourav", text: "Earlier note.", self: true },
+    { from: "Priya", text: "Please send the final update." },
+  ],
+  intent: "Confirm Friday.",
+  ownerName: "Gourav",
+});
+assert.doesNotMatch(normalReply[0].content, /FOLLOW-UP MODE \(overrides/);
+assert.match(normalReply[1].content, /SENT BY ACCOUNT OWNER/);
+assert.match(normalReply[1].content, /LATEST - reply to this message/);
+
+const blobFollowUp = buildDraftMessages({
+  kind: "reply",
+  messages: [
+    {
+      from: "Quoted thread (newest first)",
+      latestSelf: true,
+      text: "On Tue, Dec 8, 2026 at 10:00 AM Gourav wrote:\nFollowing up.",
+    },
+  ],
+  intent: "Follow up again.",
+  ownerName: "Gourav",
+});
+assert.match(blobFollowUp[0].content, /FOLLOW-UP MODE \(overrides conflicting instructions above\)/);
+assert.match(blobFollowUp[1].content, /latest message was SENT BY THE ACCOUNT OWNER/);
+
+const ownerExported = exportSettings({
+  ownerName: " Gourav ",
+  ownerEmail: " gourav@example.com ",
+  profiles: {},
+});
+assert.equal(ownerExported.ownerName, "Gourav");
+assert.equal(ownerExported.ownerEmail, "gourav@example.com");
+const ownerImported = importSettings(
+  { profiles: {} },
+  { ownerName: "Gourav", ownerEmail: "gourav@example.com" }
+);
+assert.equal(ownerImported.ownerName, "Gourav");
+assert.equal(ownerImported.ownerEmail, "gourav@example.com");
 
 const model = normalizeModel({
   id: "x",

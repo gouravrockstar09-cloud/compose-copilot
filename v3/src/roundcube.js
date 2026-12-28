@@ -64,6 +64,7 @@
     .chip{padding:3px 9px;border:0;border-radius:6px;background:var(--chip);font-size:12px}
     .chip:hover{background:var(--chiph)}
     .chip:disabled{opacity:.45;cursor:default}
+    .chip.attention{background:var(--acc);color:var(--accfg)}
     .variants{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
     .variant-tab{padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:transparent;font-size:11.5px;color:var(--mut)}
     .variant-tab.active{border-color:var(--acc);color:var(--fg);font-weight:600}
@@ -170,6 +171,7 @@
     variantPort: null,
     variantFinish: null,
     lastIntent: "",
+    owner: { name: "", email: "" },
     subjectSuggestion: "",
     subjectLoading: false,
     retryAction: null,
@@ -270,6 +272,193 @@
     return normalizeText(clone.innerText || clone.textContent || "");
   }
 
+  function cleanIdentityText(value) {
+    return String(value || "").replace(/\s+/g, " ").trim();
+  }
+
+  function normalizePersonName(value) {
+    return cleanIdentityText(value)
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  }
+
+  function extractEmail(value) {
+    const m = String(value || "").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+    return m ? m[0].toLowerCase() : "";
+  }
+
+  function parseIdentityText(value) {
+    const raw = cleanIdentityText(value);
+    const google = raw.match(/Google Account:\s*(.*?)\s*\(([^)]+)\)/i);
+    if (google) {
+      return {
+        name: cleanIdentityText(google[1]),
+        email: cleanIdentityText(google[2]).toLowerCase(),
+      };
+    }
+    const email = extractEmail(raw);
+    if (!email) return { name: "", email: "" };
+    const name = cleanIdentityText(
+      raw
+        .replace(/<[^>]*>/g, " ")
+        .replace(email, " ")
+        .replace(/[()]/g, " ")
+        .replace(/\b(?:account|manager|profile|for|signed|in|as)\b/gi, " ")
+    );
+    return { name, email };
+  }
+
+  function isSelfSender(from, email, owner) {
+    const raw = cleanIdentityText(from);
+    if (!raw) return false;
+    if (/(?:^|[\s(<])(?:you|me|myself)(?:$|[\s)>])/i.test(raw)) return true;
+    const ownerEmail = cleanIdentityText(owner?.email).toLowerCase();
+    const fromEmail = cleanIdentityText(email).toLowerCase() || extractEmail(raw);
+    if (ownerEmail && fromEmail && ownerEmail === fromEmail) return true;
+    const ownerName = normalizePersonName(owner?.name);
+    if (!ownerName) return false;
+    const sender = normalizePersonName(
+      raw.replace(/<[^>]*>/g, " ").replace(/^from:\s*/i, "")
+    );
+    if (!sender) return false;
+    if (sender === ownerName) return true;
+    const a = sender.split(/\s+/).filter(Boolean);
+    const b = ownerName.split(/\s+/).filter(Boolean);
+    if (!a.length || !b.length) return false;
+    if (a.length === 1 && b.length > 1 && a[0].length >= 3) return b[0] === a[0];
+    if (b.length === 1 && a.length > 1 && b[0].length >= 3) return a[0] === b[0];
+    return false;
+  }
+
+  function signatureOwnerName(text) {
+    const lines = normalizeText(text)
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    for (const line of lines) {
+      if (line.length > 80) continue;
+      if (/@/.test(line) || /^https?:/i.test(line)) continue;
+      if (/^--/.test(line)) continue;
+      if (
+        /^(?:best|regards|thanks|thank you|cheers|sincerely|warm regards|kind regards|best regards)[,!.]*$/i.test(
+          line
+        )
+      ) {
+        continue;
+      }
+      if (/^\+?\d[\d\s().-]{6,}$/.test(line)) continue;
+      return line;
+    }
+    return "";
+  }
+
+  function detectOwner() {
+    let owner = { name: "", email: "" };
+    const selectors = [
+      "#rcmloginuser",
+      'input[name="_user"]',
+      'input[name="rcmloginuser"]',
+      ".username",
+      '[class*="username" i]',
+      '[id*="username" i]',
+    ];
+    for (const sel of selectors) {
+      let nodes = [];
+      try {
+        nodes = Array.from(document.querySelectorAll(sel));
+      } catch {
+        continue;
+      }
+      for (const node of nodes) {
+        const value =
+          node.value || node.getAttribute?.("value") || node.textContent || "";
+        const parsed = parseIdentityText(value);
+        const raw = cleanIdentityText(value);
+        owner = {
+          name: owner.name || parsed.name || (!parsed.email && raw.length <= 80 ? raw : ""),
+          email: owner.email || parsed.email,
+        };
+        if (owner.email || parsed.name) break;
+      }
+      if (owner.email) break;
+    }
+    let sig = null;
+    try {
+      sig = getEditorDoc().querySelector("#_rc_sig");
+    } catch {
+      sig = null;
+    }
+    if (!sig) {
+      try {
+        sig = document.querySelector("#_rc_sig");
+      } catch {
+        sig = null;
+      }
+    }
+    if (!sig) {
+      try {
+        sig = getEditorDoc().querySelector('[class*="signature" i]');
+      } catch {
+        sig = null;
+      }
+    }
+    const sigText = normalizeText(sig?.innerText || sig?.textContent || "");
+    if (!owner.name) owner.name = signatureOwnerName(sigText);
+    if (!owner.email) {
+      const email = extractEmail(sigText);
+      if (email) owner.email = email;
+    }
+    if (!owner.name && isPlainEditor()) {
+      const m = String(getTextarea()?.value || "").match(
+        /(?:^|\n)-- ?\n([\s\S]{1,160}?)(?:\n\n|$)/
+      );
+      if (m) owner.name = signatureOwnerName(m[1]);
+    }
+    return owner;
+  }
+
+  function cleanHeaderSender(value) {
+    let text = cleanIdentityText(value)
+      .replace(/^.*?\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AP]M)?\s*,?\s*/i, "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/^.*?\b\d{4}\b\s*,?\s*/, "");
+    return cleanIdentityText(text.replace(/,/g, " "));
+  }
+
+  function parseQuoteSender(header) {
+    const raw = String(header || "");
+    const fromLine = raw.match(/\bFrom:\s*([^\n]+)/i);
+    if (fromLine) {
+      const value = cleanIdentityText(fromLine[1]);
+      const email = extractEmail(value);
+      const name = cleanIdentityText(
+        value.replace(/<[^>]*>/g, " ").replace(email, " ").replace(/[(),]/g, " ")
+      );
+      return { from: name || email || "Message", email };
+    }
+    const angle = raw.match(
+      /On [^\n]*? ([^<>\n]+?)\s*<([^>\s]+@[^>\s]+)>\s*wrote:/i
+    );
+    if (angle) {
+      return {
+        from:
+          cleanHeaderSender(angle[1]) || cleanIdentityText(angle[1]) || "Earlier message",
+        email: angle[2].toLowerCase(),
+      };
+    }
+    const plain = raw.match(/On ([^\n]+?)\s+wrote:/i);
+    if (plain) {
+      const before = cleanIdentityText(plain[1]);
+      const email = extractEmail(before);
+      const from = cleanHeaderSender(before) || email || "Earlier message";
+      return { from, email };
+    }
+    return { from: "Earlier message", email: "" };
+  }
+
   function parseIntro(text) {
     const value = normalizeText(text).replace(/\s+/g, " ");
     const match = value.match(/^On\s+(.+?),\s*(.+?)\s+wrote:\s*$/i);
@@ -294,23 +483,40 @@
     return textOf(body);
   }
 
-  function readContext() {
+  function readContext(owner = detectOwner()) {
     const subject = getSubject();
     if (isPlainEditor()) {
       const ta = getTextarea();
       const full = String(ta?.value || "");
       const quoteMatch = full.match(/(?:^|\n)(On [^\n]{5,300} wrote:[\s\S]*)$/i);
       const quote = quoteMatch ? normalizeText(quoteMatch[1]) : "";
-      const messages = quote
-        ? [{ from: "Quoted thread (newest first)", date: "", text: quote }]
-        : [];
+      if (!quote) {
+        return {
+          kind: "new",
+          subject,
+          messages: [],
+          draftSoFar: readDraftText(),
+          forward: isForward(),
+          source: "none",
+        };
+      }
+      const sender = parseQuoteSender(quote);
+      const latestSelf = isSelfSender(sender.from, sender.email, owner);
+      const messages = [
+        {
+          from: "Quoted thread (newest first)",
+          date: "",
+          text: quote,
+          ...(latestSelf ? { latestSelf: true } : {}),
+        },
+      ];
       return {
-        kind: messages.length ? "reply" : "new",
+        kind: "reply",
         subject,
         messages,
         draftSoFar: readDraftText(),
         forward: isForward(),
-        source: quote ? "plain-quote" : "none",
+        source: "plain-quote",
       };
     }
 
@@ -327,12 +533,19 @@
       body?.querySelector("#reply-intro")?.innerText ||
       "";
     const parsed = parseIntro(intro);
+    const parsedEmail = extractEmail(parsed.from);
+    const latestSelf = isSelfSender(parsed.from, parsedEmail, owner);
     const messages = [];
     if (earlier) {
       messages.push({ from: "Earlier thread", date: "", text: earlier });
     }
     if (latest) {
-      messages.push({ from: parsed.from, date: parsed.date, text: latest });
+      messages.push({
+        from: parsed.from.replace(/<[^>]*>/g, "").trim() || parsed.from,
+        date: parsed.date,
+        text: latest,
+        ...(latestSelf ? { self: true } : {}),
+      });
     }
     return {
       kind: messages.length ? "reply" : "new",
@@ -615,6 +828,7 @@
         ) {
           e.preventDefault();
           if (ui.state === "idle" || ui.state === "error") generate();
+          else if (ui.state === "done" && ui.draft && !ui.dirty) regenerate();
         }
       },
       true
@@ -629,6 +843,25 @@
     intentEl.addEventListener("input", () => {
       intentEl.style.height = "auto";
       intentEl.style.height = `${Math.min(96, intentEl.scrollHeight)}px`;
+      if (!ui.open || ui.state !== "done" || ui.dirty || !ui.lastIntent) return;
+      if (currentIntent() === ui.lastIntent) {
+        updateChips();
+        if ((statusEl?.textContent || "").startsWith("Context changed")) {
+          setStatus(
+            ui.inserted
+              ? "Draft matches the context again."
+              : "Draft ready — review, then click Insert."
+          );
+        }
+        return;
+      }
+      ui.variants = [];
+      ui.activeVariant = 0;
+      ui.subjectSuggestion = "";
+      renderSubjectRow();
+      renderVariantTabs();
+      setStatus("Context changed — press Enter or Regenerate to update the draft.");
+      updateChips();
     });
     document.addEventListener(
       "mousedown",
@@ -747,7 +980,12 @@
     chipsEl.querySelector('[data-do="detailed"]').disabled = !canEdit;
     chipsEl.querySelector('[data-do="formal"]').disabled = !canEdit;
     chipsEl.querySelector('[data-do="warmer"]').disabled = !canEdit;
-    chipsEl.querySelector('[data-do="regen"]').disabled = !canEdit;
+    const regenBtn = chipsEl.querySelector('[data-do="regen"]');
+    regenBtn.disabled = !canEdit;
+    regenBtn.classList.toggle(
+      "attention",
+      Boolean(ui.lastIntent) && currentIntent() !== ui.lastIntent
+    );
     chipsEl.querySelector('[data-do="undo"]').disabled = !canUndo;
     chipsEl.querySelector('[data-do="copy"]').disabled = !(ui.raw || ui.draft);
     const moreBtn = chipsEl.querySelector('[data-do="variants"]');
@@ -915,7 +1153,7 @@
     const input = getSubjectInput();
     if (!input || String(input.value || "").trim()) return;
     if (!(ui.draft || ui.raw)) return;
-    const intent = ui.lastIntent || intentEl.value.trim();
+    const intent = currentIntent();
     if (!intent && !(ui.context?.messages?.length)) {
       intentEl.focus();
       setStatus("Type what you want to say first.", true);
@@ -938,6 +1176,7 @@
             messages: ui.context.messages,
             intent,
             draft: ui.draft || ui.raw,
+            owner: ui.owner || {},
           },
         },
         (res) => {
@@ -1083,10 +1322,14 @@
       openOptions();
       return;
     }
-    const intent = ui.lastIntent || intentEl.value.trim();
+    const intent = currentIntent();
     if (!intent) {
       intentEl.focus();
       setStatus("Type what you want to say first.", true);
+      return;
+    }
+    if (ui.lastIntent && intent !== ui.lastIntent) {
+      setStatus("Context changed — press Enter or Regenerate first.", true);
       return;
     }
     ui.variantBusy = true;
@@ -1249,8 +1492,9 @@
     ui.retryAction = null;
     ui.reportSymptom = "manual_report";
     ui.previousFocus = document.activeElement;
+    ui.owner = detectOwner();
     try {
-      ui.context = readContext();
+      ui.context = readContext(ui.owner);
     } catch {
       ui.context = { kind: "new", subject: "", messages: [], draftSoFar: "" };
       ui.reportSymptom = "thread_not_detected";
@@ -1458,6 +1702,10 @@
     entry.host.style.top = `${clamp(rect.bottom - 40, 8, innerHeight - 36)}px`;
   }
 
+  function currentIntent() {
+    return intentEl ? intentEl.value.trim() : "";
+  }
+
   function payloadForDraft(intent) {
     return {
       kind: ui.context.kind,
@@ -1467,6 +1715,7 @@
       draftSoFar: readDraftText(),
       maxContextTokens: CFG.maxContextTokens,
       sessionId: ui.sessionId,
+      owner: ui.owner || {},
     };
   }
 
@@ -1480,6 +1729,7 @@
       draftSoFar: ui.context.draftSoFar,
       maxContextTokens: CFG.maxContextTokens,
       sessionId: ui.sessionId,
+      owner: ui.owner || {},
     };
     setStatus("Warming model…");
     ui.warmupPort = makePort(
@@ -1812,9 +2062,10 @@
         kind: ui.context.kind,
         subject: ui.context.subject,
         messages: ui.context.messages,
-        intent: intentEl.value.trim() || lastIntent.get(ui.target) || "",
+        intent: currentIntent(),
         draftSoFar: ui.context.draftSoFar,
         maxContextTokens: CFG.maxContextTokens,
+        owner: ui.owner || {},
       },
     };
 

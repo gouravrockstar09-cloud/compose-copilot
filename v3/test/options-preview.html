@@ -13,6 +13,8 @@
         groundDrafts: true,
         customInstructions: "Keep replies concise and friendly.",
         signoff: "Best,",
+        ownerName: "Gourav",
+        ownerEmail: "gourav@example.com",
         profiles: {
           opencode: {
             baseUrl: "https://opencode.ai/inference/openai/v1",
@@ -70,7 +72,7 @@
         },
         runtime: {
           lastError: null,
-          getManifest: () => ({ version: "3.2.0" }),
+          getManifest: () => ({ version: "3.2.1" }),
           sendMessage: (msg, cb) => {
             if (msg.type === "status") {
               cb({
@@ -99,7 +101,7 @@
               cb({
                 ok: true,
                 report: {
-                  version: "3.2.0",
+                  version: "3.2.1",
                   provider: "OpenCode Go",
                   providerId: "opencodeGo",
                   mode: "cloud",
@@ -108,6 +110,7 @@
                   groundDrafts: true,
                   customInstructionsSet: true,
                   signoffSet: true,
+                  ownerIdentitySet: true,
                   roundcubeSiteCount: 1,
                   ollama: { reachable: true, modelCount: 4, loaded: [] },
                 },
@@ -210,6 +213,15 @@
           <span>Preferred sign-off</span>
           <input id="signoff" type="text" maxlength="60" spellcheck="false" placeholder="Best," />
         </label>
+        <label class="field">
+          <span>Your name in threads (optional)</span>
+          <input id="owner-name" type="text" maxlength="80" spellcheck="false" placeholder="e.g. Gourav" />
+        </label>
+        <label class="field">
+          <span>Your email in threads (optional)</span>
+          <input id="owner-email" type="email" maxlength="120" spellcheck="false" autocomplete="off" placeholder="you@example.com" />
+        </label>
+        <p class="hint">Used only to recognize messages you already sent so follow-ups are not treated as incoming mail. Gmail account identity is detected automatically when available.</p>
         <p id="style-note" class="hint style-note"></p>
       </section>
 

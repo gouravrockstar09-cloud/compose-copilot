@@ -5,7 +5,7 @@ Chrome Manifest V3 extension that reads the thread you are replying to, turns on
 line of intent into a draft, and inserts it only when you click **Insert**. No
 Gmail API, no OAuth, no auto-send.
 
-**Current release: v3.2.0** (in [`v3/`](v3/)) — dedicated Outlook Web support, one-click issue reports, generic webmail, any-host Roundcube, custom instructions/sign-off, draft variants, blank-subject suggestions, toolbar popup, export/import without keys, and diagnostics. v2 1.0.0 remains in [`v2/`](v2/), and v1 stays frozen at the repository root.
+**Current release: v3.2.1** (in [`v3/`](v3/)) — dedicated Outlook Web support, one-click issue reports, generic webmail, any-host Roundcube, custom instructions/sign-off, draft variants, blank-subject suggestions, toolbar popup, export/import without keys, diagnostics, threaded self-follow-up handling, and rough-context regeneration. v2 1.0.0 remains in [`v2/`](v2/), and v1 stays frozen at the repository root.
 
 ## What it does
 
@@ -95,7 +95,7 @@ release.
 ```
 manifest.json, src/, icons/, test/   v1: local-only Gmail extension (frozen)
 v2/                                  v2 1.0.0: cloud + Local CPU + Roundcube
-v3/                                  v3 3.2.0: Outlook Web, issue reports, generic webmail, style
+v3/                                  v3 3.2.1: Outlook Web, issue reports, generic webmail, style
   src/                               background, providers, Gmail + Roundcube + generic/Outlook shells
   popup/                             toolbar popup (activeTab injection, site toggle, report)
   report/                            local report review/download and GitHub issue draft

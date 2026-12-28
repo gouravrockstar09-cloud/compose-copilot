@@ -226,6 +226,7 @@
     .chip{padding:3px 9px;border:0;border-radius:6px;background:var(--chip);font-size:12px}
     .chip:hover{background:var(--chiph)}
     .chip:disabled{opacity:.45;cursor:default}
+    .chip.attention{background:var(--acc);color:var(--accfg)}
     .variants{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
     .variant-tab{padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:transparent;font-size:11.5px;color:var(--mut)}
     .variant-tab.active{border-color:var(--acc);color:var(--fg);font-weight:600}
@@ -325,6 +326,7 @@
     variantPort: null,
     variantFinish: null,
     lastIntent: "",
+    owner: { name: "", email: "" },
     subjectSuggestion: "",
     subjectLoading: false,
     retryAction: null,
@@ -621,6 +623,201 @@
 
   // ---------- Thread extraction ----------
 
+  function cleanIdentityText(value) {
+    return String(value || "").replace(/\s+/g, " ").trim();
+  }
+
+  function normalizePersonName(value) {
+    return cleanIdentityText(value)
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  }
+
+  function extractEmail(value) {
+    const m = String(value || "").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+    return m ? m[0].toLowerCase() : "";
+  }
+
+  function parseIdentityText(value) {
+    const raw = cleanIdentityText(value);
+    const google = raw.match(/Google Account:\s*(.*?)\s*\(([^)]+)\)/i);
+    if (google) {
+      return {
+        name: cleanIdentityText(google[1]),
+        email: cleanIdentityText(google[2]).toLowerCase(),
+      };
+    }
+    const email = extractEmail(raw);
+    if (!email) return { name: "", email: "" };
+    const name = cleanIdentityText(
+      raw
+        .replace(/<[^>]*>/g, " ")
+        .replace(email, " ")
+        .replace(/[()]/g, " ")
+        .replace(/\b(?:account|manager|profile|google|microsoft|for|signed|in|as)\b/gi, " ")
+    );
+    return { name, email };
+  }
+
+  function signatureOwnerName(text) {
+    const lines = normalizeText(text)
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    for (const line of lines) {
+      if (line.length > 80) continue;
+      if (/@/.test(line) || /^https?:/i.test(line)) continue;
+      if (/^--/.test(line)) continue;
+      if (
+        /^(?:best|regards|thanks|thank you|cheers|sincerely|warm regards|kind regards|best regards)[,!.]*$/i.test(
+          line
+        )
+      ) {
+        continue;
+      }
+      if (/^\+?\d[\d\s().-]{6,}$/.test(line)) continue;
+      return line;
+    }
+    return "";
+  }
+
+  function detectOwner(editor) {
+    let owner = { name: "", email: "" };
+    const selectors = [
+      '[aria-label*="Account manager" i]',
+      '[aria-label*="Google Account" i]',
+      '[aria-label*="Microsoft account" i]',
+      "header [data-email]",
+      '[role="banner"] [data-email]',
+    ];
+    for (const sel of selectors) {
+      let nodes = [];
+      try {
+        nodes = Array.from(document.querySelectorAll(sel));
+      } catch {
+        continue;
+      }
+      for (const node of nodes) {
+        const text =
+          node.getAttribute("aria-label") ||
+          node.getAttribute("data-email") ||
+          node.textContent ||
+          "";
+        const parsed = parseIdentityText(text);
+        owner = {
+          name: owner.name || parsed.name,
+          email: owner.email || parsed.email,
+        };
+        if (owner.email && owner.name) break;
+      }
+      if (owner.email && owner.name) break;
+    }
+    if (!owner.name && editor) {
+      if (editor instanceof HTMLTextAreaElement) {
+        const m = String(editor.value || "").match(
+          /(?:^|\n)-- ?\n([\s\S]{1,160}?)(?:\n\n|$)/
+        );
+        if (m) owner.name = signatureOwnerName(m[1]);
+      } else {
+        let sig = null;
+        try {
+          sig = editor.querySelector(SIGNATURE_IN_EDITOR);
+        } catch {
+          sig = null;
+        }
+        if (!sig) {
+          const root = editor.closest?.(
+            '[role="dialog"], form, [class*="compose" i], [data-testid*="compose" i]'
+          );
+          try {
+            sig = root?.querySelector?.(SIGNATURE_IN_EDITOR) || null;
+          } catch {
+            sig = null;
+          }
+        }
+        const sigText = normalizeText(sig?.innerText || sig?.textContent || "");
+        owner.name = signatureOwnerName(sigText);
+        const email = extractEmail(sigText);
+        if (!owner.email && email) owner.email = email;
+      }
+    }
+    return owner;
+  }
+
+  function isSelfSender(from, email, owner) {
+    const raw = cleanIdentityText(from);
+    if (!raw) return false;
+    if (/(?:^|[\s(<])(?:you|me|myself)(?:$|[\s)>])/i.test(raw)) return true;
+    const ownerEmail = cleanIdentityText(owner?.email).toLowerCase();
+    const fromEmail = cleanIdentityText(email).toLowerCase() || extractEmail(raw);
+    if (ownerEmail && fromEmail && ownerEmail === fromEmail) return true;
+    const ownerName = normalizePersonName(owner?.name);
+    if (!ownerName) return false;
+    const sender = normalizePersonName(
+      raw.replace(/<[^>]*>/g, " ").replace(/^from:\s*/i, "")
+    );
+    if (!sender) return false;
+    if (sender === ownerName) return true;
+    const a = sender.split(/\s+/).filter(Boolean);
+    const b = ownerName.split(/\s+/).filter(Boolean);
+    if (!a.length || !b.length) return false;
+    if (a.length === 1 && b.length > 1 && a[0].length >= 3) return b[0] === a[0];
+    if (b.length === 1 && a.length > 1 && b[0].length >= 3) return a[0] === b[0];
+    return false;
+  }
+
+  function cleanHeaderSender(value) {
+    let text = cleanIdentityText(value)
+      .replace(/^.*?\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AP]M)?\s*,?\s*/i, "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/^.*?\b\d{4}\b\s*,?\s*/, "");
+    return cleanIdentityText(text.replace(/,/g, " "));
+  }
+
+  function parseQuoteSender(header) {
+    const raw = String(header || "");
+    const fromLine = raw.match(/\bFrom:\s*([^\n]+)/i);
+    if (fromLine) {
+      const value = cleanIdentityText(fromLine[1]);
+      const email = extractEmail(value);
+      const name = cleanIdentityText(
+        value.replace(/<[^>]*>/g, " ").replace(email, " ").replace(/[(),]/g, " ")
+      );
+      return { from: name || email || "Message", email };
+    }
+    const angle = raw.match(
+      /On [^\n]*? ([^<>\n]+?)\s*<([^>\s]+@[^>\s]+)>\s*wrote:/i
+    );
+    if (angle) {
+      return {
+        from: cleanHeaderSender(angle[1]) || cleanIdentityText(angle[1]) || "Message",
+        email: angle[2].toLowerCase(),
+      };
+    }
+    const plain = raw.match(/On ([^\n]+?)\s+wrote:/i);
+    if (plain) {
+      const before = cleanIdentityText(plain[1]);
+      const email = extractEmail(before);
+      const from = cleanHeaderSender(before) || email || "Earlier message";
+      return { from, email };
+    }
+    return { from: "Message", email: "" };
+  }
+
+  function makeQuoteMessage(text, owner) {
+    const parsed = parseQuoteSender(text);
+    const latestSelf = isSelfSender(parsed.from, parsed.email, owner);
+    return {
+      from: "Quoted thread (newest first)",
+      date: "",
+      text,
+      ...(latestSelf ? { latestSelf: true } : {}),
+    };
+  }
+
   function extractMessageText(node, editor) {
     const clone = node.cloneNode(true);
     clone
@@ -663,6 +860,7 @@
       : "";
     from = from.replace(/^from:\s*/i, "").split("\n")[0].trim().slice(0, 120);
     let date = "";
+    let ts = null;
     if (timeEl) {
       date = normalizeText(
         timeEl.getAttribute("datetime") ||
@@ -673,11 +871,21 @@
         .split("\n")[0]
         .trim()
         .slice(0, 80);
+      const stamp = timeEl.getAttribute("datetime");
+      if (stamp) {
+        const parsed = Date.parse(stamp);
+        if (Number.isFinite(parsed)) ts = parsed;
+      }
     }
-    return { from: from || "Message", date };
+    return {
+      from: from || "Message",
+      date,
+      email: extractEmail(from),
+      ts,
+    };
   }
 
-  function messageNodes(editor) {
+  function messageNodes(editor, owner = detectOwner(editor)) {
     const selectors = [
       '[role="article"]',
       "article",
@@ -753,14 +961,20 @@
         : 1
     );
 
-    const messages = selected.map((item) => {
+    let entries = selected.map((item) => {
       const header = messageHeader(item.node);
       return {
         from: header.from,
         date: header.date,
         text: item.text,
+        ts: header.ts,
+        self: isSelfSender(header.from, header.email, owner),
       };
     });
+    if (entries.length >= 2 && entries.every((item) => item.ts !== null)) {
+      entries = entries.slice().sort((a, b) => a.ts - b.ts);
+    }
+    const messages = entries.map(({ ts, ...message }) => message);
 
     let budget = CFG.maxContextTokens * 4;
     const kept = [];
@@ -837,7 +1051,7 @@
     return null;
   }
 
-  function editorQuoteMessage(editor) {
+  function editorQuoteMessage(editor, owner = detectOwner(editor)) {
     if (!editor) return null;
     if (editor instanceof HTMLTextAreaElement) {
       const value = String(editor.value || "");
@@ -846,12 +1060,12 @@
       if (!text) {
         const quoted = value
           .split(/\r?\n/)
-          .filter((line) => /^\s*>/.test(line));
+          .filter((line) => /^\s*>\s*/.test(line));
         if (quoted.length) text = quoted.join("\n");
       }
       text = normalizeText(text.replace(/^\s*>\s?/gm, "")).slice(0, 6000);
       if (text.length < 20) return null;
-      return { from: "Quoted thread (newest first)", date: "", text };
+      return makeQuoteMessage(text, owner);
     }
     const clone = editor.cloneNode(true);
     clone
@@ -873,7 +1087,7 @@
     }
     text = text.slice(0, 6000);
     if (text.length < 20) return null;
-    return { from: "Quoted thread (newest first)", date: "", text };
+    return makeQuoteMessage(text, owner);
   }
 
   function outlookMessageContainer(node, editor) {
@@ -935,7 +1149,7 @@
     };
   }
 
-  function outlookMessageNodes(editor) {
+  function outlookMessageNodes(editor, owner = detectOwner(editor)) {
     let nodes = [];
     try {
       nodes = Array.from(document.querySelectorAll('[role="document"]'));
@@ -972,6 +1186,7 @@
         from: header.from,
         date: header.date,
         ts: header.ts,
+        self: isSelfSender(header.from, "", owner),
       });
     }
     if (picked.length >= 2 && picked.every((item) => item.ts !== null)) {
@@ -995,10 +1210,11 @@
       from: item.from,
       date: item.date,
       text: item.text,
+      ...(item.self ? { self: true } : {}),
     }));
   }
 
-  function outlookQuoteMessage(editor) {
+  function outlookQuoteMessage(editor, owner = detectOwner(editor)) {
     if (!editor) return null;
     if (editor instanceof HTMLTextAreaElement) {
       const value = String(editor.value || "");
@@ -1011,7 +1227,7 @@
         6000
       );
       if (text.length < 20) return null;
-      return { from: "Quoted thread (newest first)", date: "", text };
+      return makeQuoteMessage(text, owner);
     }
     const marker = editor.querySelector('#appendonsend, [id$="appendonsend" i]');
     if (marker && editor.contains(marker)) {
@@ -1021,7 +1237,7 @@
         range.setEnd(editor, editor.childNodes.length);
         const text = normalizeText(range.toString()).slice(0, 6000);
         if (text.length >= 20) {
-          return { from: "Quoted thread (newest first)", date: "", text };
+          return makeQuoteMessage(text, owner);
         }
       } catch {
         /* fall through */
@@ -1034,7 +1250,7 @@
         6000
       );
       if (text.length >= 20) {
-        return { from: "Quoted thread (newest first)", date: "", text };
+        return makeQuoteMessage(text, owner);
       }
     }
     const clone = editor.cloneNode(true);
@@ -1050,29 +1266,30 @@
     if (!match) return null;
     const text = normalizeText(match[1]).slice(0, 6000);
     if (text.length < 20) return null;
-    return { from: "Quoted thread (newest first)", date: "", text };
+    return makeQuoteMessage(text, owner);
   }
 
-  function extractMessages(editor) {
+  function extractMessages(editor, owner = detectOwner(editor)) {
     if (isOutlookWeb) {
-      const messages = outlookMessageNodes(editor);
+      const messages = outlookMessageNodes(editor, owner);
       if (messages.length) return { messages, source: "messages" };
-      const quote = outlookQuoteMessage(editor) || editorQuoteMessage(editor);
+      const quote =
+        outlookQuoteMessage(editor, owner) || editorQuoteMessage(editor, owner);
       if (quote) return { messages: [quote], source: "editor-quote" };
       return { messages: [], source: "none" };
     }
-    const messages = messageNodes(editor);
+    const messages = messageNodes(editor, owner);
     if (messages.length) return { messages, source: "messages" };
-    const quote = editorQuoteMessage(editor);
+    const quote = editorQuoteMessage(editor, owner);
     if (quote) return { messages: [quote], source: "editor-quote" };
     const fallback = containerMessage(editor);
     if (fallback) return { messages: [fallback], source: "container" };
     return { messages: [], source: "none" };
   }
 
-  function readContext(editor) {
+  function readContext(editor, owner = detectOwner(editor)) {
     const subject = readSubject(editor);
-    const extracted = extractMessages(editor);
+    const extracted = extractMessages(editor, owner);
     return {
       kind: extracted.messages.length ? "reply" : "new",
       subject,
@@ -1643,6 +1860,7 @@
         ) {
           e.preventDefault();
           if (ui.state === "idle" || ui.state === "error") generate();
+          else if (ui.state === "done" && ui.draft && !ui.dirty) regenerate();
         }
       },
       true
@@ -1659,6 +1877,25 @@
     intentEl.addEventListener("input", () => {
       intentEl.style.height = "auto";
       intentEl.style.height = `${Math.min(96, intentEl.scrollHeight)}px`;
+      if (!ui.open || ui.state !== "done" || ui.dirty || !ui.lastIntent) return;
+      if (currentIntent() === ui.lastIntent) {
+        updateChips();
+        if ((statusEl?.textContent || "").startsWith("Context changed")) {
+          setStatus(
+            ui.inserted
+              ? "Draft matches the context again."
+              : "Draft ready — review, then click Insert."
+          );
+        }
+        return;
+      }
+      ui.variants = [];
+      ui.activeVariant = 0;
+      ui.subjectSuggestion = "";
+      renderSubjectRow();
+      renderVariantTabs();
+      setStatus("Context changed — press Enter or Regenerate to update the draft.");
+      updateChips();
     });
 
     document.addEventListener(
@@ -1786,7 +2023,12 @@
     chipsEl.querySelector('[data-do="detailed"]').disabled = !canEdit;
     chipsEl.querySelector('[data-do="formal"]').disabled = !canEdit;
     chipsEl.querySelector('[data-do="warmer"]').disabled = !canEdit;
-    chipsEl.querySelector('[data-do="regen"]').disabled = !canEdit;
+    const regenBtn = chipsEl.querySelector('[data-do="regen"]');
+    regenBtn.disabled = !canEdit;
+    regenBtn.classList.toggle(
+      "attention",
+      Boolean(ui.lastIntent) && currentIntent() !== ui.lastIntent
+    );
     chipsEl.querySelector('[data-do="undo"]').disabled = !canUndo;
     chipsEl.querySelector('[data-do="copy"]').disabled = !(ui.raw || ui.draft);
     const moreBtn = chipsEl.querySelector('[data-do="variants"]');
@@ -1971,7 +2213,7 @@
       return;
     }
     if (!(ui.draft || ui.raw)) return;
-    const intent = ui.lastIntent || intentEl.value.trim();
+    const intent = currentIntent();
     if (!intent && !(ui.context?.messages?.length)) {
       intentEl.focus();
       setStatus("Type what you want to say first.", true);
@@ -1994,6 +2236,7 @@
             messages: ui.context.messages,
             intent,
             draft: ui.draft || ui.raw,
+            owner: ui.owner || {},
           },
         },
         (res) => {
@@ -2158,10 +2401,14 @@
       openOptions();
       return;
     }
-    const intent = ui.lastIntent || intentEl.value.trim();
+    const intent = currentIntent();
     if (!intent) {
       intentEl.focus();
       setStatus("Type what you want to say first.", true);
+      return;
+    }
+    if (ui.lastIntent && intent !== ui.lastIntent) {
+      setStatus("Context changed — press Enter or Regenerate first.", true);
       return;
     }
     ui.variantBusy = true;
@@ -2703,6 +2950,10 @@
 
   // ---------- Generate / refine / stop ----------
 
+  function currentIntent() {
+    return intentEl ? intentEl.value.trim() : "";
+  }
+
   function payloadForDraft(intent) {
     return {
       kind: ui.context.kind,
@@ -2712,6 +2963,7 @@
       draftSoFar: readDraftSoFar(ui.target),
       maxContextTokens: CFG.maxContextTokens,
       sessionId: ui.sessionId,
+      owner: ui.owner || {},
     };
   }
 
@@ -2725,6 +2977,7 @@
       draftSoFar: ui.context.draftSoFar,
       maxContextTokens: CFG.maxContextTokens,
       sessionId: ui.sessionId,
+      owner: ui.owner || {},
     };
     setStatus("Warming model…");
     ui.warmupPort = makePort(
@@ -2986,9 +3239,10 @@
         kind: ui.context.kind,
         subject: ui.context.subject,
         messages: ui.context.messages,
-        intent: intentEl.value.trim() || lastIntent.get(ui.target) || "",
+        intent: currentIntent(),
         draftSoFar: ui.context.draftSoFar,
         maxContextTokens: CFG.maxContextTokens,
+        owner: ui.owner || {},
       },
     };
 
@@ -3153,8 +3407,9 @@
     ui.previousFocus = document.activeElement;
     ui.reportSymptom = "manual_report";
     ui.subjectEl = findSubjectFor(editor);
+    ui.owner = detectOwner(editor);
     try {
-      ui.context = readContext(editor);
+      ui.context = readContext(editor, ui.owner);
     } catch {
       ui.context = { kind: "new", subject: "", messages: [], draftSoFar: "", forward: false, source: "none" };
       ui.reportSymptom = "thread_not_detected";

@@ -1,6 +1,6 @@
 # Compose Copilot v3
 
-Release **3.2.0**. v3 is a drop-in upgrade for v2: it keeps the same pinned
+Release **3.2.1**. v3 is a drop-in upgrade for v2: it keeps the same pinned
 extension ID and the same `cc2_settings` storage key, so existing keys and
 preferences survive an in-place upgrade.
 
@@ -24,10 +24,14 @@ in [`SETUP.md`](SETUP.md).
   workflow. After one toolbar click on a site, the sparkle and panel behave like
   the built-in adapters.
 - **Preview first:** drafts stay in the panel until you click **Insert**; nothing
-  is auto-inserted or auto-sent. Undo restores the original compose.
-- **Writing style:** custom instructions (up to 1,500 characters) and a separate
-  preferred sign-off (up to 60 characters). Sent to the active provider only when
-  you draft; the cloud note appears in Setup only when a cloud provider is active.
+  is auto-inserted or auto-sent. Undo restores the original compose. Editing the
+  rough-context box after a draft flags the change; press Enter or **Regenerate**
+  to rebuild from the edited context (also replaces an inserted draft).
+- **Writing style:** custom instructions (up to 1,500 characters), a separate
+  preferred sign-off (up to 60 characters), and optional **Your name / email in
+  threads** so your own sent follow-ups are not treated as incoming mail. Sent to
+  the active provider only when you draft; the cloud note appears in Setup only
+  when a cloud provider is active.
 - **Draft variants on demand:** **More options** adds two alternatives (total 3)
   with Option tabs. Available on cloud and Local GPU; disabled on Local CPU.
 - **Subject suggestion:** the **Subject** chip appears only for blank subject
@@ -283,7 +287,7 @@ validates each manifest reference, rejects test/build/secret files, checks
 JavaScript syntax, and writes:
 
 - `v3/dist/compose-copilot-v3/` - clean folder.
-- `v3/dist/compose-copilot-v3-3.2.0.zip` - versioned zip.
+- `v3/dist/compose-copilot-v3-3.2.1.zip` - versioned zip.
 - `v3/dist/compose-copilot-v3.zip` - stable-name copy.
 - `v3/dist/SHA256SUMS.txt` - checksum.
 

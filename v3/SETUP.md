@@ -1,6 +1,6 @@
 # Compose Copilot v3 — setup
 
-Release **3.2.0**. For the short laptop path, use
+Release **3.2.1**. For the short laptop path, use
 [`START-HERE.md`](START-HERE.md); this file has the full details.
 
 v3 is a drop-in upgrade for v2: it uses the same pinned extension ID and the same
@@ -189,19 +189,29 @@ The draft is never sent automatically.
 ## 5. Writing style, variants and subject
 
 - Open Setup -> **Writing style** to add **Custom instructions** (up to 1,500
-  characters) and a separate **Preferred sign-off** (up to 60 characters).
-  Click **Save & use** / **Save changes**. The cloud note in that card appears
-  only when the active provider is cloud; Local GPU and Local CPU show a neutral
-  local line and never send instructions off the machine.
+  characters), a separate **Preferred sign-off** (up to 60 characters), and
+  optional **Your name in threads** / **Your email in threads** (80/120 chars).
+  The identity fields are used locally to recognize messages you already sent,
+  so follow-ups on your own sent mail are written as follow-ups rather than as a
+  reply to yourself. Gmail account identity is detected automatically when
+  available. Click **Save & use** / **Save changes**. The cloud note in that
+  card appears only when the active provider is cloud; Local GPU and Local CPU
+  show a neutral local line and never send instructions off the machine.
 - **More options** in the panel generates two alternatives (Option 1/2/3) on
   demand when a draft is ready. It works on cloud and Local GPU and is disabled
   with a tooltip on Local CPU.
 - The **Subject** chip appears only when the compose has a blank subject field
   on a new message. Click **Suggest subject**, then **Insert subject**; nothing
   is auto-inserted or filled into a reply subject.
-- Keyboard: Enter in the intent box generates; Esc stops an in-flight request or
-  closes the panel; Alt+Enter inserts the active draft when Insert is available.
-  **Retry** appears after a failed draft, subject, variant or rewrite.
+- Editing the rough-context/intent box after a draft shows a **Context changed**
+  status and highlights **Regenerate**; press Enter or click **Regenerate** to
+  rebuild from the current text. Stale variants/subject suggestions are cleared,
+  and an inserted draft is replaced. **More options** and **Subject** always use
+  the current intent.
+- Keyboard: Enter in the intent box generates (or regenerates when a draft is
+  ready); Esc stops an in-flight request or closes the panel; Alt+Enter inserts
+  the active draft when Insert is available. **Retry** appears after a failed
+  draft, subject, variant or rewrite.
 
 ## 6. Privacy
 
@@ -310,7 +320,7 @@ powershell -ExecutionPolicy Bypass -File v3/scripts/package.ps1
 
 The script runs the smoke tests and writes a clean release folder plus:
 
-- `v3/dist/compose-copilot-v3-3.2.0.zip`
+- `v3/dist/compose-copilot-v3-3.2.1.zip`
 - `v3/dist/compose-copilot-v3.zip` (stable name)
 - `v3/dist/SHA256SUMS.txt`
 

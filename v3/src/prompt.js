@@ -15,7 +15,7 @@ const DRAFT_SYSTEM = `You draft complete, polished email bodies for the account 
 Style:
 - Write like a thoughtful professional assistant: clear, specific, polished and complete.
 - Default to a full email, not a terse acknowledgment. Unless the intent explicitly asks for brevity, aim for 110-200 words in 2-4 short paragraphs.
-- Answer every question in the latest message.
+- Answer every question in the latest incoming message.
 - Use the thread's relevant names, dates, numbers, deliverables and decisions. Do not restate the whole thread.
 - Close with a next step or question that is supported by the thread or intent. Do not invent commitments, offers or extra actions.
 - Match the thread's formality, but err toward professional and complete. Use complete sentences; no slang.
@@ -42,7 +42,8 @@ Rules:
 Thread formats:
 - A quoted thread is newest first; the first block is the latest message.
 - A visible conversation is oldest first; the last message is the latest.
-- The latest message is the one to answer.
+- Messages marked [SENT BY ACCOUNT OWNER] were already sent by you; never reply to them or greet the account owner.
+- Normally the latest incoming message from the other person is the one to answer. If the latest message is marked [SENT BY ACCOUNT OWNER], follow FOLLOW-UP MODE instead.
 
 Example:
 Thread: Priya asks whether the client review can be Thursday at 3. She wants the final comps ready and the Atlas case study included in the deck. She asks whether you can send the deck on Wednesday.
@@ -57,6 +58,16 @@ If it would help, I can send a preview on Tuesday so we can catch any structural
 Please let me know if there is anything else the client expects to see, and I will make sure it is included.
 
 Best,`;
+
+const FOLLOWUP_SYSTEM = `FOLLOW-UP MODE (overrides conflicting instructions above):
+- The latest message in the thread was sent by the account owner, not received from the other person.
+- Do not reply to, thank, or greet the account owner. Do not write as if the account owner's own sent message were an incoming request.
+- Write the next outgoing message to the other participant(s), using the account owner's earlier message only as context and the intent for what to say now.
+- If the intent asks for a follow-up or nudge, politely follow up on the owner's earlier message without repeating all of it.
+- Use only facts present in the thread or intent.`;
+
+const CPU_FOLLOWUP_SHAPE = `FOLLOW-UP SHAPE:
+The last message was sent by the account owner. Do not answer it, thank it, or greet the account owner. Write a short, polite follow-up to the other recipient based on the intent. Refer briefly to the owner's earlier message and ask for an update or response without repeating the previous message in full. Use only facts in the thread and intent. Write in prose, no markdown or bullet lists. Keep it under 120 words.`;
 
 export const REFINE_SYSTEM = `You are a rewriting tool inside an email composer. You receive a passage the user wrote and an instruction.
 
@@ -116,24 +127,101 @@ function stylePreferences(input) {
   return blocks;
 }
 
+function normalizeOwnerValue(value) {
+  return String(value || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function normalizedName(value) {
+  return String(value || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+function nameMatchesOwner(from, ownerName) {
+  const owner = normalizedName(ownerName);
+  if (!owner) return false;
+  const sender = normalizedName(
+    String(from || "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/^from:\s*/i, "")
+      .replace(/\b(?:via|through)\b.*$/i, "")
+  );
+  if (!sender) return false;
+  if (sender === owner) return true;
+  const a = sender.split(/\s+/).filter(Boolean);
+  const b = owner.split(/\s+/).filter(Boolean);
+  if (!a.length || !b.length) return false;
+  if (a.length === 1 && b.length > 1 && a[0].length >= 3) return b[0] === a[0];
+  if (b.length === 1 && a.length > 1 && b[0].length >= 3) return a[0] === b[0];
+  return false;
+}
+
+export function isSelfSender(from, ownerName = "", ownerEmail = "") {
+  const raw = String(from || "").trim();
+  if (!raw) return false;
+  if (/(?:^|[\s(<])(?:you|me|myself)(?:$|[\s)>])/i.test(raw)) return true;
+  const email = normalizeOwnerValue(ownerEmail);
+  if (email) {
+    const matches = raw.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
+    if (matches.some((value) => value.toLowerCase() === email)) return true;
+  }
+  return nameMatchesOwner(raw, ownerName);
+}
+
+export function latestMessageIsSelf(messages, ownerName = "", ownerEmail = "") {
+  const list = Array.isArray(messages) ? messages : [];
+  const last = list[list.length - 1];
+  if (!last) return false;
+  if (last.self === true || last.latestSelf === true) return true;
+  return isSelfSender(last.from, ownerName, ownerEmail);
+}
+
 export function buildDraftMessages(input) {
   const intent = String(input?.intent || "").trim();
   if (!intent) throw new Error("intent is required");
 
   const kind = input.kind === "new" ? "new" : "reply";
   const maxTokens = input.maxContextTokens ?? LIMITS.cloudMaxContextTokens;
+  const ownerName = String(input?.ownerName || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const ownerEmail = String(input?.ownerEmail || "").trim().slice(0, 120);
 
   const parts = [];
   const subject = String(input.subject || "").trim();
   if (subject) parts.push(`SUBJECT: ${subject}`);
 
+  const ownerLabel = [ownerName, ownerEmail ? `<${ownerEmail}>` : ""].filter(Boolean).join(" ");
+  if (ownerLabel) {
+    parts.push(
+      `ACCOUNT OWNER (you draft as this person; messages marked SENT BY ACCOUNT OWNER are already sent): ${ownerLabel}`
+    );
+  }
+
+  let latestSelf = false;
   if (kind === "reply") {
     const { messages, truncated } = truncateMessages(input.messages || [], maxTokens);
     if (messages.length) {
+      const decorated = messages.map((message) => ({
+        ...message,
+        self: Boolean(
+          message.self ||
+            message.latestSelf ||
+            isSelfSender(message.from, ownerName, ownerEmail)
+        ),
+        latestSelf: Boolean(message.latestSelf),
+      }));
+      const latest = decorated[decorated.length - 1];
+      latestSelf = Boolean(latest?.self || latest?.latestSelf);
       const marker = truncated ? "[... older messages truncated ...]\n\n" : "";
-      parts.push(
-        `THREAD (chronological; the last message is the one to answer):\n\n${marker}${formatThread(messages)}`
-      );
+      const header = latestSelf
+        ? "THREAD (chronological; the latest message was SENT BY THE ACCOUNT OWNER - follow FOLLOW-UP MODE):"
+        : "THREAD (chronological; the last message is the latest incoming message to answer):";
+      parts.push(`${header}\n\n${marker}${formatThread(decorated)}`);
     }
   }
 
@@ -145,13 +233,14 @@ export function buildDraftMessages(input) {
   parts.push(`INTENT:\n${intent}`);
 
   if (input.replyShape === "cpu") {
-    parts.push(CPU_REPLY_SHAPE);
+    parts.push(latestSelf ? CPU_FOLLOWUP_SHAPE : CPU_REPLY_SHAPE);
   }
 
   const prefs = stylePreferences(input);
-  const system = prefs.length
-    ? `${DRAFT_SYSTEM}\n\n${prefs.join("\n\n")}`
-    : DRAFT_SYSTEM;
+  const systemBlocks = [DRAFT_SYSTEM];
+  if (latestSelf) systemBlocks.push(FOLLOWUP_SYSTEM);
+  if (prefs.length) systemBlocks.push(prefs.join("\n\n"));
+  const system = systemBlocks.join("\n\n");
 
   return [
     { role: "system", content: system },
